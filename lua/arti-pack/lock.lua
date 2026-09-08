@@ -1,0 +1,79 @@
+local M = {}
+M.__index = M
+
+local function dirname(path)
+  return path:match('^(.*)[/\\][^/\\]*$') or '.'
+end
+
+function M.new(path)
+  return setmetatable({ path = path, entries = {} }, M)
+end
+
+function M:load()
+  local fd = io.open(self.path, 'r')
+  if not fd then
+    self.entries = {}
+    return self
+  end
+  local raw = fd:read('*a')
+  fd:close()
+
+  local ok, decoded = pcall(vim.json.decode, raw)
+  if not ok or type(decoded) ~= 'table' or type(decoded.plugins) ~= 'table' then
+    self.entries = {}
+    return self
+  end
+
+  self.entries = {}
+  for name, entry in pairs(decoded.plugins) do
+    if type(name) == 'string' and type(entry) == 'table' then
+      self.entries[name] = entry
+    end
+  end
+  return self
+end
+
+function M:save()
+  vim.fn.mkdir(dirname(self.path), 'p')
+  local payload = { version = 1, plugins = self.entries }
+  local fd, err = io.open(self.path, 'w')
+  if not fd then
+    return false, err
+  end
+  fd:write(vim.json.encode(payload))
+  fd:close()
+  return true
+end
+
+function M:get(name)
+  return self.entries[name]
+end
+
+function M:set(name, entry)
+  self.entries[name] = entry
+end
+
+function M:remove(name)
+  self.entries[name] = nil
+end
+
+function M:names()
+  local names = {}
+  for name in pairs(self.entries) do
+    table.insert(names, name)
+  end
+  table.sort(names)
+  return names
+end
+
+-- A plugin is current when the recorded tag and load style both still match the
+-- spec; a flipped opt flag has to move the directory, so it counts as changed.
+function M:is_current(spec)
+  local entry = self.entries[spec.name]
+  if not entry then
+    return false
+  end
+  return entry.tag == spec.tag and (entry.opt == true) == (spec.opt == true)
+end
+
+return M
