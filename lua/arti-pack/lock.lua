@@ -33,15 +33,23 @@ function M:load()
   return self
 end
 
+-- Write then rename, so an interrupted save cannot truncate the live lockfile.
 function M:save()
   vim.fn.mkdir(dirname(self.path), 'p')
   local payload = { version = 1, plugins = self.entries }
-  local fd, err = io.open(self.path, 'w')
+  local tmp = string.format('%s.%d.tmp', self.path, vim.uv and vim.uv.os_getpid() or vim.loop.os_getpid())
+  local fd, err = io.open(tmp, 'w')
   if not fd then
     return false, err
   end
   fd:write(vim.json.encode(payload))
   fd:close()
+
+  local ok, rename_err = os.rename(tmp, self.path)
+  if not ok then
+    os.remove(tmp)
+    return false, rename_err
+  end
   return true
 end
 

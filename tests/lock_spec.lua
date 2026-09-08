@@ -42,6 +42,19 @@ t.describe('lock', function()
     t.eq({}, Lock.new(path):load():names())
   end)
 
+  t.it('leaves no temporary file beside the state file', function()
+    local dir = tmpdir()
+    local lock = Lock.new(dir .. '/lock.json')
+    lock:set('plenary.nvim', { tag = 'v0.1.4' })
+    t.truthy(lock:save())
+
+    local names = {}
+    for _, entry in ipairs(vim.fn.readdir(dir)) do
+      table.insert(names, entry)
+    end
+    t.eq({ 'lock.json' }, names)
+  end)
+
   t.it('lists names in sorted order', function()
     local lock = Lock.new(tmpdir() .. '/lock.json')
     lock:set('zebra', { tag = 'v1' })
