@@ -1,4 +1,10 @@
-.PHONY: test lint fmt pre-commit patch minor major _tag
+.PHONY: test lint fmt pre-commit package patch minor major _tag
+
+VERSION ?= $(shell git describe --tags --always)
+# Archive names drop the leading "v", the way tag source archives do.
+BARE_VERSION = $(patsubst v%,%,$(VERSION))
+DIST = dist
+ARCHIVE = $(DIST)/arti-pack-$(BARE_VERSION).zip
 
 test:
 	nvim --headless -l tests/run.lua
@@ -11,6 +17,12 @@ fmt:
 
 pre-commit:
 	@uvx pre-commit run --all-files
+
+# The prefix directory is what arti-pack's own extractor strips on install.
+package:
+	@mkdir -p $(DIST)
+	git archive --format=zip --prefix=arti-pack-$(BARE_VERSION)/ -o $(ARCHIVE) HEAD
+	@echo $(ARCHIVE)
 
 # Bump helpers — read the latest semver tag and create the next one.
 # If no tag exists yet, start from v0.0.0.

@@ -16,11 +16,26 @@ serves RPMs, containers and Terraform providers.
 
 ## Install
 
-arti-pack manages itself least awkwardly as a plain clone into the package path:
+Each tag is published as a source zip to the `nvim-plugins` artifact repo,
+so arti-pack installs the same way as everything it manages:
 
 ```sh
-git clone https://github.com/IUCLabs/arti-pack \
+curl -fsSL -o /tmp/arti-pack.zip \
+  https://artifacts.example.com/nvim-plugins/IUCLabs/arti-pack/archive/refs/tags/v0.1.0.zip
+mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site/pack/arti-pack/start"
+unzip -q /tmp/arti-pack.zip -d /tmp/arti-pack
+mv /tmp/arti-pack/arti-pack-0.1.0 \
   "${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site/pack/arti-pack/start/arti-pack"
+```
+
+Once installed it can carry itself, since `url` bypasses the registry:
+
+```lua
+{
+  'IUCLabs/arti-pack',
+  tag = 'v0.1.0',
+  url = 'https://artifacts.example.com/nvim-plugins/IUCLabs/arti-pack/archive/refs/tags/v0.1.0.zip',
+}
 ```
 
 ## Usage
