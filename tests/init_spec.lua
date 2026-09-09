@@ -142,9 +142,23 @@ t.describe('arti-pack.setup', function()
   t.it('keeps the defaults for options the caller omits', function()
     use_env()
     arti.setup({ auto_sync = false })
-    t.eq('https://artifacts.example.com/github', arti.config.registry)
     t.eq(4, arti.config.concurrency)
     t.eq(120, arti.config.timeout)
+  end)
+
+  t.it('ships no registry default', function()
+    use_env()
+    arti.setup({ auto_sync = false })
+    t.eq(nil, arti.config.registry, 'registry is required, so nothing is assumed')
+  end)
+
+  t.it('rejects a registry that is not an http(s) url', function()
+    for _, bad in ipairs({ '', 'artifacts.example.com/gh', 'ftp://artifacts.example.com', 42, {} }) do
+      use_env()
+      arti.setup({ auto_sync = false, registry = bad })
+      t.matches('is not an http%(s%) URL', last_notice(), 'rejects ' .. vim.inspect(bad))
+      t.matches("setup{ registry = 'https://", last_notice(), 'says how to set it')
+    end
   end)
 
   t.it('applies the options the caller does set', function()
@@ -176,6 +190,63 @@ t.describe('arti-pack.setup', function()
     arti.setup({ plugins = {} })
     drain(before)
     t.matches('everything up to date', notices())
+  end)
+end)
+
+t.describe('arti-pack without a registry', function()
+  t.it('refuses to sync a plugin it would have to resolve against the registry', function()
+    use_env()
+    arti.setup({ auto_sync = false, plugins = { { 'owner/thing.nvim', tag = 'v1' } } })
+
+    arti.sync()
+
+    t.matches('registry is not configured', last_notice())
+    t.matches("setup{ registry = 'https://", last_notice(), 'says how to set it')
+    t.falsy(fs.exists(env.pack_dir .. '/start/thing.nvim'), 'nothing is downloaded')
+  end)
+
+  t.it('names the registry option when a command runs before setup', function()
+    use_env()
+    arti.config.registry = nil
+    arti.config.plugins = { { 'owner/thing.nvim', tag = 'v1' } }
+
+    arti.sync()
+
+    t.matches('registry is not configured', last_notice())
+  end)
+
+  t.it('still syncs plugins that carry their own url', function()
+    if not have('curl') then
+      return
+    end
+    use_env()
+    local before = #env.notices
+    arti.setup({
+      auto_sync = false,
+      plugins = { plugin_entry('owner/thing.nvim', 'v1.0.0', tmpdir() .. '/absent.zip') },
+    })
+    arti.sync()
+    drain(before)
+
+    t.falsy(notices():find('registry', 1, true), 'a url-only run never asks for a registry')
+  end)
+
+  t.it('cleans without one', function()
+    use_env()
+    arti.setup({ auto_sync = false, plugins = {} })
+    install_fake('drop.nvim', 'start')
+
+    arti.clean()
+
+    t.matches('removed drop.nvim', last_notice())
+  end)
+
+  t.it('lists without one', function()
+    use_env()
+    arti.setup({ auto_sync = false, plugins = { { 'owner/here.nvim', tag = 'v1' } } })
+    install_fake('here.nvim', 'start', 'v1')
+
+    t.matches('installed$', arti.list()[1])
   end)
 end)
 

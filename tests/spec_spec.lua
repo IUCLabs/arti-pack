@@ -101,9 +101,31 @@ t.describe('spec.url', function()
 
   t.it('errors when no registry is configured', function()
     local s = assert(spec.parse({ 'owner/repo', tag = 'v1' }))
-    local url, err = spec.url(s, '')
+    local url, err = spec.url(s, nil)
     t.falsy(url)
-    t.matches('registry', err)
+    t.matches('registry is not configured', err)
+    t.matches("setup{ registry = 'https://", err, 'the error says how to set it')
+  end)
+
+  t.it('errors instead of handing a bad registry to curl', function()
+    local s = assert(spec.parse({ 'owner/repo', tag = 'v1' }))
+    for _, bad in ipairs({ '', 'https://', 'artifacts.example.com/gh', 'ftp://artifacts.example.com', 42 }) do
+      local url, err = spec.url(s, bad)
+      t.falsy(url, 'rejects ' .. vim.inspect(bad))
+      t.matches('is not an http%(s%) URL', err)
+    end
+  end)
+end)
+
+t.describe('spec.check_registry', function()
+  t.it('returns the registry with trailing slashes stripped', function()
+    t.eq(REGISTRY, spec.check_registry(REGISTRY))
+    t.eq(REGISTRY, spec.check_registry(REGISTRY .. '/'))
+    t.eq(REGISTRY, spec.check_registry(REGISTRY .. '///'))
+  end)
+
+  t.it('accepts a plain http registry', function()
+    t.eq('http://artifacts.example.com/gh', spec.check_registry('http://artifacts.example.com/gh'))
   end)
 end)
 
