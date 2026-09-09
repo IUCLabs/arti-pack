@@ -76,6 +76,19 @@ t.describe('spec.parse', function()
     t.eq('owner/repo', s.source)
     t.eq('v1.0.0', s.tag)
   end)
+
+  t.it('trims surrounding whitespace from an explicit url', function()
+    local s = assert(spec.parse({ 'owner/repo', tag = 'v1', url = ' https://example.test/a.zip\n' }))
+    t.eq('https://example.test/a.zip', s.url)
+  end)
+
+  t.it('rejects a url with whitespace inside it', function()
+    for _, bad in ipairs({ 'https://example.test/a b.zip', 'https://example\n.test/a.zip', '   ' }) do
+      local s, err = spec.parse({ 'owner/repo', tag = 'v1', url = bad })
+      t.falsy(s, 'rejects ' .. vim.inspect(bad))
+      t.matches('invalid url', err)
+    end
+  end)
 end)
 
 t.describe('spec.url', function()
@@ -92,6 +105,20 @@ t.describe('spec.url', function()
   t.it('does not double up on a trailing registry slash', function()
     local s = assert(spec.parse({ 'owner/repo', tag = 'v1' }))
     t.eq(REGISTRY .. '/owner/repo/archive/refs/tags/v1.zip', spec.url(s, REGISTRY .. '///'))
+  end)
+
+  t.it('never builds a url containing whitespace', function()
+    local s = assert(spec.parse({ 'owner/repo', tag = 'v1' }))
+    local want = REGISTRY .. '/owner/repo/archive/refs/tags/v1.zip'
+    t.eq(want, spec.url(s, REGISTRY .. ' '))
+    t.eq(want, spec.url(s, REGISTRY .. '\n'))
+    t.eq(want, spec.url(s, '  ' .. REGISTRY))
+
+    for _, bad in ipairs({ 'https://arti facts.example.com/gh', 'https://artifacts\n.example.com/gh', '   ' }) do
+      local url, err = spec.url(s, bad)
+      t.falsy(url, 'rejects ' .. vim.inspect(bad))
+      t.matches('is not an http%(s%) URL', err)
+    end
   end)
 
   t.it('passes an explicit url straight through', function()
@@ -126,6 +153,32 @@ t.describe('spec.check_registry', function()
 
   t.it('accepts a plain http registry', function()
     t.eq('http://artifacts.example.com/gh', spec.check_registry('http://artifacts.example.com/gh'))
+  end)
+
+  t.it('trims leading whitespace', function()
+    t.eq(REGISTRY, spec.check_registry('  ' .. REGISTRY))
+  end)
+
+  t.it('trims trailing whitespace, including a newline', function()
+    t.eq(REGISTRY, spec.check_registry(REGISTRY .. '  '))
+    t.eq(REGISTRY, spec.check_registry(REGISTRY .. '\n'))
+    t.eq(REGISTRY, spec.check_registry(' \t' .. REGISTRY .. '/ \n'))
+  end)
+
+  t.it('rejects whitespace embedded in the registry', function()
+    for _, bad in ipairs({ 'https://artifacts.example.com/g h', 'https://artifacts\n.example.com/gh' }) do
+      local base, err = spec.check_registry(bad)
+      t.falsy(base, 'rejects ' .. vim.inspect(bad))
+      t.matches('is not an http%(s%) URL', err)
+    end
+  end)
+
+  t.it('rejects a whitespace-only registry', function()
+    for _, bad in ipairs({ ' ', '   ', '\n', ' \t\n ' }) do
+      local base, err = spec.check_registry(bad)
+      t.falsy(base, 'rejects ' .. vim.inspect(bad))
+      t.matches('is not an http%(s%) URL', err)
+    end
   end)
 end)
 

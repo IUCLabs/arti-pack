@@ -41,7 +41,9 @@ require('arti-pack').setup({
 
 `registry` is required and has no default: it is the URL prefix your own
 artifact repository serves upstream tag archives under, so there is no sensible
-value to ship. Until you set it, `:ArtiPackSync` refuses to run and says so:
+value to ship. It must be an `http://` or `https://` URL; surrounding
+whitespace is trimmed and anything else is rejected. Until you set it,
+`:ArtiPackSync` refuses to run and says so:
 
 ```
 [arti-pack] registry is not configured; set it in require('arti-pack').setup{ registry = 'https://artifacts.example.com/artifactory/github-remote' }
@@ -63,7 +65,7 @@ Every plugin needs an explicit `tag` — that is the point. Plugins install to
 | `opt`  | `false`    | Install under `opt/` for `:packadd` instead of `start/` |
 | `as`   | repo name  | Directory name to install as                         |
 | `ext`  | `'zip'`    | `zip` or `tar.gz`                                    |
-| `url`  | —          | Full archive URL, bypassing the registry             |
+| `url`  | —          | Full archive URL, bypassing the registry (no whitespace) |
 
 ### Options
 
