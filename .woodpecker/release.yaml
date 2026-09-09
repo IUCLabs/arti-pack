@@ -1,0 +1,75 @@
+when:
+  - event: tag
+
+steps:
+  - name: test
+    image: alpine:3.22
+    commands:
+      - apk add --no-cache neovim curl unzip tar zip make
+      - make test
+    backend_options:
+      kubernetes:
+        serviceAccountName: default
+        resources:
+          requests:
+            memory: 512Mi
+            cpu: 1
+          limits:
+            memory: 2Gi
+            cpu: 2
+
+  # A source zip wrapping everything in a single "arti-pack-<version>"
+  # directory, the shape arti-pack's installer expects from a tag archive.
+  - name: package
+    image: alpine:3.22
+    commands:
+      - apk add --no-cache git make unzip
+      - make package VERSION=${CI_COMMIT_TAG}
+      - make verify-package VERSION=${CI_COMMIT_TAG}
+    depends_on: [test]
+    backend_options:
+      kubernetes:
+        serviceAccountName: default
+        resources:
+          requests:
+            memory: 128Mi
+            cpu: 100m
+          limits:
+            memory: 512Mi
+            cpu: 500m
+
+  # Publish under the tag-archive path shape so arti-pack installs itself with
+  # registry ".../api/v2/remotes/nvim-plugins/files" and { 'IUCLabs/arti-pack' }.
+  - name: publish
+    image: alpine:3.22
+    commands:
+      - apk add --no-cache curl
+      - |
+        HOST="https://artifacts.example.com"
+        REPO="nvim-plugins"
+        PATH_IN_REPO="IUCLabs/arti-pack/archive/refs/tags/${CI_COMMIT_TAG}.zip"
+        ZIP=$$(ls dist/arti-pack-*.zip | head -1)
+        # Uploads are immutable (409 on overwrite); a re-run of an existing tag
+        # must not fail the pipeline. the artifact repository has no HEAD route, so probe
+        # with GET.
+        code=$$(curl -s -o /dev/null -w '%{http_code}' "$$HOST/api/v2/remotes/$$REPO/files/$$PATH_IN_REPO" || true)
+        if [ "$$code" = "200" ]; then
+          echo "$$PATH_IN_REPO already published (HTTP $$code); skipping upload"
+          exit 0
+        fi
+        echo "Uploading $$ZIP to $$REPO/$$PATH_IN_REPO (existence probe returned $$code)"
+        curl -f -X PUT \
+          "$$HOST/api/v2/remotes/$$REPO/files/$$PATH_IN_REPO" \
+          -H "Content-Type: application/zip" \
+          --data-binary @"$$ZIP"
+    depends_on: [package]
+    backend_options:
+      kubernetes:
+        serviceAccountName: default
+        resources:
+          requests:
+            memory: 128Mi
+            cpu: 100m
+          limits:
+            memory: 512Mi
+            cpu: 500m

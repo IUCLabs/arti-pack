@@ -1,0 +1,10 @@
+# Kept out of the release archive: it ships to a package path, not a checkout.
+.editorconfig export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
+.luacheckrc export-ignore
+.pre-commit-config.yaml export-ignore
+.stylua.toml export-ignore
+.woodpecker export-ignore
+Makefile export-ignore
+tests export-ignore

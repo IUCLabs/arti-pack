@@ -1,4 +1,10 @@
-.PHONY: test lint fmt pre-commit patch minor major _tag
+.PHONY: test lint fmt pre-commit package verify-package patch minor major _tag
+
+VERSION ?= $(shell git describe --tags --always)
+# Archive names drop the leading "v", the way tag source archives do.
+BARE_VERSION = $(patsubst v%,%,$(VERSION))
+DIST = dist
+ARCHIVE = $(DIST)/arti-pack-$(BARE_VERSION).zip
 
 test:
 	nvim --headless -l tests/run.lua
@@ -11,6 +17,41 @@ fmt:
 
 pre-commit:
 	@uvx pre-commit run --all-files
+
+# The prefix directory is what arti-pack's own extractor strips on install.
+package:
+	@mkdir -p $(DIST)
+	git archive --format=zip --prefix=arti-pack-$(BARE_VERSION)/ -o $(ARCHIVE) HEAD
+	@echo $(ARCHIVE)
+
+# Published uploads are immutable, so a malformed archive cannot be replaced at
+# its version path. Assert the shape before anything ships.
+RUNTIME_PATHS  = lua/ plugin/ doc/ README.md
+EXCLUDED_PATHS = tests/ .woodpecker/ Makefile .editorconfig .gitattributes \
+                 .gitignore .luacheckrc .pre-commit-config.yaml .stylua.toml
+
+verify-package:
+	@test -f $(ARCHIVE) || { echo "verify-package: $(ARCHIVE) not built"; exit 1; }
+	@names=$$(unzip -Z1 $(ARCHIVE)); \
+	roots=$$(printf '%s\n' "$$names" | cut -d/ -f1 | sort -u); \
+	if [ "$$(printf '%s\n' "$$roots" | wc -l)" -ne 1 ]; then \
+	  echo "verify-package: expected one top-level directory, found:"; \
+	  printf '  %s\n' $$roots; exit 1; \
+	fi; \
+	fail=0; \
+	printf '%s\n' "$$names" | grep -q "^$$roots/." || \
+	  { echo "verify-package: top-level $$roots is not a directory"; fail=1; }; \
+	for p in $(RUNTIME_PATHS); do \
+	  printf '%s\n' "$$names" | grep -q "^$$roots/$$p" || \
+	    { echo "verify-package: missing runtime path $$p"; fail=1; }; \
+	done; \
+	for p in $(EXCLUDED_PATHS); do \
+	  if printf '%s\n' "$$names" | grep -q "^$$roots/$$p"; then \
+	    echo "verify-package: excluded path $$p leaked into the archive"; fail=1; \
+	  fi; \
+	done; \
+	[ $$fail -eq 0 ] || exit 1; \
+	echo "verify-package: $(ARCHIVE) ok, root $$roots"
 
 # Bump helpers — read the latest semver tag and create the next one.
 # If no tag exists yet, start from v0.0.0.
