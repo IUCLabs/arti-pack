@@ -12,9 +12,14 @@ CONTENTS                                                   *arti-pack-contents*
 ==============================================================================
 1. INTRODUCTION                                        *arti-pack-introduction*
 
-arti-pack installs plugins from tagged upstream source archives served through
-an artifact proxy, and unpacks them into Neovim's native package path. See |packages|
-for how Neovim loads what arti-pack writes.
+arti-pack installs plugins from tagged upstream source archives served over
+HTTP by an artifact repository, and unpacks them into Neovim's native package
+path. See |packages| for how Neovim loads what arti-pack writes.
+
+Any artifact repository that serves an upstream tag archive at a stable URL
+works — a JFrog Artifactory remote GitHub repository, or any caching proxy
+with the same path shape. Nothing is cloned and the editor never reaches
+GitHub itself.
 
 Requires curl, and unzip or tar.
 
@@ -24,7 +29,7 @@ Requires curl, and unzip or tar.
                                                             *arti-pack.setup()*
 >lua
     require('arti-pack').setup({
-      registry = 'https://artifacts.example.com/github',
+      registry = 'https://artifacts.example.com/artifactory/github-remote',
       plugins = {
         { 'nvim-lua/plenary.nvim', tag = 'v0.1.4' },
         { 'folke/which-key.nvim', tag = 'v3.13.3', opt = true },
@@ -33,7 +38,9 @@ Requires curl, and unzip or tar.
 <
 Options:
 
-  registry     Proxy prefix placed in front of "owner/repo".
+  registry     Archive URL prefix placed in front of "owner/repo". The
+               shipped default is site-specific; set it to your own
+               artifact repository.
   plugins      List of plugin specs. See |arti-pack-specs|.
   auto_sync    Sync missing and changed plugins on startup. Default true.
   concurrency  Plugins downloaded in parallel. Default 4.
