@@ -1,0 +1,19 @@
+when:
+  - event: pull_request
+
+steps:
+  - name: test
+    image: alpine:3.22
+    commands:
+      - apk add --no-cache neovim curl unzip tar zip make
+      - make test
+    backend_options:
+      kubernetes:
+        serviceAccountName: default
+        resources:
+          requests:
+            memory: 512Mi
+            cpu: 1
+          limits:
+            memory: 2Gi
+            cpu: 2
