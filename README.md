@@ -39,8 +39,16 @@ require('arti-pack').setup({
 })
 ```
 
-`registry` is the one option you have to set: the URL prefix your artifact
-repository serves upstream tag archives under.
+`registry` is required and has no default: it is the URL prefix your own
+artifact repository serves upstream tag archives under, so there is no sensible
+value to ship. Until you set it, `:ArtiPackSync` refuses to run and says so:
+
+```
+[arti-pack] registry is not configured; set it in require('arti-pack').setup{ registry = 'https://artifacts.example.com/artifactory/github-remote' }
+```
+
+`:ArtiPackClean` and `:ArtiPackList` never resolve a URL, so they work without
+it, as do plugins that carry an explicit `url`.
 
 Every plugin needs an explicit `tag` — that is the point. Plugins install to
 `stdpath('data')/site/pack/arti-pack/start/<name>`, or `.../opt/<name>` when
@@ -61,7 +69,7 @@ Every plugin needs an explicit `tag` — that is the point. Plugins install to
 
 | Option        | Default | Meaning                                     |
 | ------------- | ------- | ------------------------------------------- |
-| `registry`    | *site-specific* | Archive URL prefix placed in front of `owner/repo` |
+| `registry`    | *required* | Archive URL prefix placed in front of `owner/repo` |
 | `auto_sync`   | `true`  | Sync missing and changed plugins on startup |
 | `concurrency` | `4`     | Plugins downloaded in parallel              |
 | `timeout`     | `120`   | Per-download timeout in seconds             |

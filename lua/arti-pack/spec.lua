@@ -2,6 +2,8 @@ local M = {}
 
 local SOURCE_PATTERN = '^([%w%.%_%-]+)/([%w%.%_%-]+)$'
 local EXTENSIONS = { ['zip'] = true, ['tar.gz'] = true }
+local SETUP_HINT =
+  "set it in require('arti-pack').setup{ registry = 'https://artifacts.example.com/artifactory/github-remote' }"
 
 local function trim(s)
   return (s:gsub('^%s+', ''):gsub('%s+$', ''))
@@ -65,16 +67,29 @@ function M.parse(entry)
   }
 end
 
+-- There is no default registry: the URL is site-specific, and a wrong one only
+-- surfaces as an opaque curl failure. Returns the base with trailing slashes
+-- stripped so joining it to a path never produces "//".
+function M.check_registry(registry)
+  if registry == nil then
+    return nil, 'registry is not configured; ' .. SETUP_HINT
+  end
+  if type(registry) ~= 'string' or not registry:match('^https?://[^%s/]') then
+    return nil, string.format('registry %s is not an http(s) URL; %s', vim.inspect(registry), SETUP_HINT)
+  end
+  return (registry:gsub('/+$', ''))
+end
+
 -- Tagged source archives live at the same path shape on every GitHub-alike, so
 -- the registry is just the proxy prefix in front of "<owner>/<repo>".
 function M.url(spec, registry)
   if spec.url then
     return spec.url
   end
-  if type(registry) ~= 'string' or registry == '' then
-    return nil, 'registry is not configured'
+  local base, err = M.check_registry(registry)
+  if not base then
+    return nil, err
   end
-  local base = registry:gsub('/+$', '')
   return table.concat({
     base,
     spec.owner,

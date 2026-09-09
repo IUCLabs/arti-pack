@@ -38,9 +38,13 @@ Requires curl, and unzip or tar.
 <
 Options:
 
-  registry     Archive URL prefix placed in front of "owner/repo". The
-               shipped default is site-specific; set it to your own
-               artifact repository.
+  registry     Required, no default. Archive URL prefix placed in front of
+               "owner/repo", pointing at your own artifact repository. It
+               must be an http:// or https:// URL; anything else is
+               rejected at setup. Until it is set, |:ArtiPackSync| refuses
+               to run and says which option to set. |:ArtiPackClean| and
+               |:ArtiPackList| never resolve a URL and work without it, as
+               do plugin specs carrying an explicit "url".
   plugins      List of plugin specs. See |arti-pack-specs|.
   auto_sync    Sync missing and changed plugins on startup. Default true.
   concurrency  Plugins downloaded in parallel. Default 4.

@@ -5,8 +5,9 @@ local spec_mod = require('arti-pack.spec')
 
 local M = {}
 
+-- registry has no default: it is site-specific, so any shipped value would point
+-- every install at a host it cannot reach. See M.setup.
 local DEFAULTS = {
-  registry = 'https://artifacts.example.com/github',
   plugins = {},
   auto_sync = true,
   concurrency = 4,
@@ -40,6 +41,17 @@ local function context()
     timeout = M.config.timeout,
     lock = Lock.new(p.lock_path):load(),
   }
+end
+
+-- A spec carrying its own url never touches the registry, so only demand one
+-- when something in this run would have to be resolved against it.
+local function registry_error(specs, registry)
+  for _, spec in ipairs(specs) do
+    if not spec.url then
+      local _, err = spec_mod.check_registry(registry)
+      return err
+    end
+  end
 end
 
 local function installed_dir(ctx, name, opt)
@@ -108,6 +120,11 @@ function M.sync(opts)
 
   if #pending == 0 then
     return notify('everything up to date')
+  end
+
+  local reg_err = registry_error(pending, ctx.registry)
+  if reg_err then
+    return notify(reg_err, vim.log.levels.ERROR)
   end
 
   running = true
@@ -212,6 +229,13 @@ function M.setup(opts)
   -- tbl_deep_extend merges lists element-wise, which would splice defaults into
   -- a user's plugin list; the caller's list is always authoritative.
   M.config.plugins = opts.plugins or {}
+
+  if opts.registry ~= nil then
+    local _, err = spec_mod.check_registry(opts.registry)
+    if err then
+      notify(err, vim.log.levels.ERROR)
+    end
+  end
 
   local p = paths()
   fs.mkdirp(fs.join(p.pack_dir, 'start'))
