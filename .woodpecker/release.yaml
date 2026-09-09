@@ -23,8 +23,9 @@ steps:
   - name: package
     image: alpine:3.22
     commands:
-      - apk add --no-cache git make
+      - apk add --no-cache git make unzip
       - make package VERSION=${CI_COMMIT_TAG}
+      - make verify-package VERSION=${CI_COMMIT_TAG}
     depends_on: [test]
     backend_options:
       kubernetes:
