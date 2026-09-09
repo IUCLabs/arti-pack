@@ -40,11 +40,13 @@ Options:
 
   registry     Required, no default. Archive URL prefix placed in front of
                "owner/repo", pointing at your own artifact repository. It
-               must be an http:// or https:// URL; anything else is
-               rejected at setup. Until it is set, |:ArtiPackSync| refuses
-               to run and says which option to set. |:ArtiPackClean| and
-               |:ArtiPackList| never resolve a URL and work without it, as
-               do plugin specs carrying an explicit "url".
+               must be an http:// or https:// URL; surrounding whitespace
+               is trimmed and anything else is rejected at setup, so a
+               stray space never reaches the download. Until it is set,
+               |:ArtiPackSync| refuses to run and says which option to
+               set. |:ArtiPackClean| and |:ArtiPackList| never resolve a
+               URL and work without it, as do plugin specs carrying an
+               explicit "url".
   plugins      List of plugin specs. See |arti-pack-specs|.
   auto_sync    Sync missing and changed plugins on startup. Default true.
   concurrency  Plugins downloaded in parallel. Default 4.
@@ -59,7 +61,8 @@ Each entry is a table whose first element is "owner/repo".
   opt    Install under opt/ for |:packadd| instead of start/. Default false.
   as     Directory name to install as. Defaults to the repo name.
   ext    "zip" or "tar.gz". Default "zip".
-  url    Full archive URL, bypassing the registry.
+  url    Full archive URL, bypassing the registry. Trimmed; it may not
+         contain whitespace.
 
 The archive URL is built as: >
     <registry>/<owner>/<repo>/archive/refs/tags/<tag>.<ext>
