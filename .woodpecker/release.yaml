@@ -24,7 +24,6 @@ steps:
     image: alpine:3.22
     commands:
       - apk add --no-cache git make
-      - git config --global --add safe.directory ${CI_WORKSPACE}
       - make package VERSION=${CI_COMMIT_TAG}
     depends_on: [test]
     backend_options:
