@@ -1,4 +1,4 @@
-.PHONY: test lint fmt pre-commit package verify-package patch minor major _tag
+.PHONY: test lint fmt fmt-check pre-commit package verify-package patch minor major _tag
 
 VERSION ?= $(shell git describe --tags --always)
 # Archive names drop the leading "v", the way tag source archives do.
@@ -12,8 +12,13 @@ test:
 lint:
 	luacheck lua tests
 
+LUA_SOURCES = lua tests plugin
+
 fmt:
-	stylua lua tests
+	stylua $(LUA_SOURCES)
+
+fmt-check:
+	stylua --check $(LUA_SOURCES)
 
 pre-commit:
 	@uvx pre-commit run --all-files
