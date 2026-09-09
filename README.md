@@ -1,13 +1,15 @@
 # arti-pack
 
-A Neovim plugin manager that installs plugins from an artifact store instead of
-git. It downloads tagged upstream source archives through
-an artifact repository proxy and unpacks them into
-Neovim's native package path — see `:h packages`.
+A Neovim plugin manager that installs plugins from an artifact repository
+instead of git. It downloads tagged upstream source archives over HTTP and
+unpacks them into Neovim's native package path — see `:h packages`.
 
-No git, no submodules, no network access to GitHub from the editor: every
-plugin arrives as a cached, immutable, tagged artifact from the same proxy that
-serves RPMs, containers and Terraform providers.
+It works with any HTTP artifact repository that serves an upstream tag archive
+at a stable URL — a JFrog Artifactory remote GitHub repository, or any caching
+proxy with the same path shape. Nothing is cloned, no git binary is needed, and
+the editor never has to reach GitHub: every plugin arrives as a cached,
+immutable, versioned artifact from the same store your builds already pull
+from.
 
 ## Requirements
 
@@ -42,7 +44,7 @@ Once installed it can carry itself, since `url` bypasses the registry:
 
 ```lua
 require('arti-pack').setup({
-  registry = 'https://artifacts.example.com/github',
+  registry = 'https://artifacts.example.com/artifactory/github-remote',
   plugins = {
     { 'nvim-lua/plenary.nvim', tag = 'v0.1.4' },
     { 'folke/which-key.nvim',  tag = 'v3.13.3', opt = true },
@@ -51,6 +53,9 @@ require('arti-pack').setup({
   },
 })
 ```
+
+`registry` is the one option you have to set: the URL prefix your artifact
+repository serves upstream tag archives under.
 
 Every plugin needs an explicit `tag` — that is the point. Plugins install to
 `stdpath('data')/site/pack/arti-pack/start/<name>`, or `.../opt/<name>` when
@@ -71,7 +76,7 @@ Every plugin needs an explicit `tag` — that is the point. Plugins install to
 
 | Option        | Default | Meaning                                     |
 | ------------- | ------- | ------------------------------------------- |
-| `registry`    | an artifact proxy's github remote | Proxy prefix placed in front of `owner/repo` |
+| `registry`    | *site-specific* | Archive URL prefix placed in front of `owner/repo` |
 | `auto_sync`   | `true`  | Sync missing and changed plugins on startup |
 | `concurrency` | `4`     | Plugins downloaded in parallel              |
 | `timeout`     | `120`   | Per-download timeout in seconds             |
@@ -91,11 +96,14 @@ Every plugin needs an explicit `tag` — that is the point. Plugins install to
 <registry>/<owner>/<repo>/archive/refs/tags/<tag>.<ext>
 ```
 
-which for the defaults is
+which for the example above is
 
 ```
-https://artifacts.example.com/github/nvim-lua/plenary.nvim/archive/refs/tags/v0.1.4.zip
+https://artifacts.example.com/artifactory/github-remote/nvim-lua/plenary.nvim/archive/refs/tags/v0.1.4.zip
 ```
+
+That is GitHub's own tag-archive path shape, so a remote repository proxying
+`github.com` resolves it unchanged.
 
 Archives are cached under `stdpath('cache')/arti-pack`, checked for a real zip
 or gzip magic header before being trusted, and unpacked into a staging

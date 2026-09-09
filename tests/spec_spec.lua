@@ -1,7 +1,7 @@
 local t = require('tests.harness')
 local spec = require('arti-pack.spec')
 
-local REGISTRY = 'https://artifacts.example.com/github'
+local REGISTRY = 'https://artifacts.example.com/artifactory/github-remote'
 
 t.describe('spec.parse', function()
   t.it('parses a full table spec', function()
