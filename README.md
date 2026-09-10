@@ -14,7 +14,11 @@ from.
 ## Requirements
 
 - Neovim 0.10+
-- `curl`, and `unzip` (or `tar` when using `ext = 'tar.gz'`)
+- `curl`
+
+Archives are unpacked in pure Lua, so no `unzip` or `tar` binary is needed.
+Entry paths are validated and every entry's CRC32 is checked before it lands on
+disk.
 
 ## Install
 

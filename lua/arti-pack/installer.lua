@@ -58,17 +58,14 @@ local function extract(ctx, spec, archive, done)
   fs.rm_rf(stage)
   fs.mkdirp(stage)
 
-  vim.system(fs.extract_cmd(archive, stage, spec.ext), { text = true }, function(out)
-    vim.schedule(function()
-      if out.code ~= 0 then
-        fs.rm_rf(stage)
-        -- A corrupt cache entry would fail forever; drop it so the next sync refetches.
-        fs.rm_rf(archive)
-        return done(result(spec, 'failed', shell_error('extract', out)))
-      end
-      place(ctx, spec, stage, done)
-    end)
-  end)
+  local ok, err = fs.extract(archive, stage, spec.ext)
+  if not ok then
+    fs.rm_rf(stage)
+    -- A corrupt cache entry would fail forever; drop it so the next sync refetches.
+    fs.rm_rf(archive)
+    return done(result(spec, 'failed', 'extract failed: ' .. tostring(err)))
+  end
+  place(ctx, spec, stage, done)
 end
 
 local function download(ctx, spec, archive, done)

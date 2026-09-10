@@ -5,7 +5,8 @@ steps:
   - name: test
     image: alpine:3.22
     commands:
-      - apk add --no-cache neovim curl unzip tar zip make
+      # zip and tar build fixture archives; nothing unpacks them but arti-pack.
+      - apk add --no-cache neovim curl tar zip make
       - make test
     backend_options:
       kubernetes:

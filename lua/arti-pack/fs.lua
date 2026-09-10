@@ -74,11 +74,14 @@ function M.verify_archive(path, ext)
   return true
 end
 
-function M.extract_cmd(archive, dest, ext)
-  if ext == 'zip' then
-    return { 'unzip', '-q', '-o', archive, '-d', dest }
+-- Extraction is pure Lua: no unzip or tar on PATH, and entry paths are vetted
+-- here rather than trusted to an external tool.
+function M.extract(archive, dest, ext)
+  local ok, res, err = pcall(require('arti-pack.archive').extract, archive, dest, ext)
+  if not ok then
+    return nil, tostring(res)
   end
-  return { 'tar', '-xzf', archive, '-C', dest }
+  return res, err
 end
 
 function M.rename(from, to)
