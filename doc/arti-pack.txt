@@ -21,7 +21,9 @@ works — a JFrog Artifactory remote GitHub repository, or any caching proxy
 with the same path shape. Nothing is cloned and the editor never reaches
 GitHub itself.
 
-Requires curl, and unzip or tar.
+Requires curl. Zip and tar.gz archives are unpacked in pure Lua, so no
+unzip or tar binary is needed. Entry paths are validated and every
+entry's CRC32 is checked before it lands on disk.
 
 ==============================================================================
 2. SETUP                                                      *arti-pack-setup*

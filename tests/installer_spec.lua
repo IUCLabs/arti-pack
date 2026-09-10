@@ -75,8 +75,8 @@ local function spec_for(source, tag, archive, extra)
 end
 
 t.describe('installer.run', function()
-  if not have('zip') or not have('unzip') then
-    t.it('SKIPPED: zip/unzip unavailable', function() end)
+  if not have('zip') or not have('tar') then
+    t.it('SKIPPED: zip/tar unavailable to build fixtures', function() end)
     return
   end
 

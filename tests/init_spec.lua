@@ -251,8 +251,8 @@ t.describe('arti-pack without a registry', function()
 end)
 
 t.describe('arti-pack.sync', function()
-  if not have('zip') or not have('unzip') then
-    t.it('SKIPPED: zip/unzip unavailable', function() end)
+  if not have('zip') then
+    t.it('SKIPPED: zip unavailable to build fixtures', function() end)
     return
   end
 
