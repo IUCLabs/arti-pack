@@ -70,15 +70,24 @@ local function reject(name, why)
   return nil, string.format('%s: %s', name, why)
 end
 
+-- vim.fn.mkdir raises when a path component is an existing file, which a
+-- hostile archive can arrange by shipping a file and then a path under it.
 local function mkdirp(path)
-  vim.fn.mkdir(path, 'p')
+  local ok, err = pcall(vim.fn.mkdir, path, 'p')
+  if not ok then
+    return nil, (tostring(err):gsub('^Vim:', ''))
+  end
+  return true
 end
 
 local function write_file(dest, rel, data, executable)
   local path = dest .. '/' .. rel
   local parent = path:match('^(.*)/[^/]+$')
   if parent then
-    mkdirp(parent)
+    local made, merr = mkdirp(parent)
+    if not made then
+      return nil, string.format('%s: %s', rel, merr)
+    end
   end
   local fd, err = io.open(path, 'wb')
   if not fd then
@@ -228,7 +237,10 @@ function M.unzip(buf, dest)
     end
 
     if entry.name:sub(-1) == '/' then
-      mkdirp(dest .. '/' .. rel)
+      local made, merr = mkdirp(dest .. '/' .. rel)
+      if not made then
+        return reject(entry.name, merr)
+      end
     else
       local data, derr = zip_data(buf, entry)
       if not data then
@@ -339,7 +351,10 @@ function M.untar(buf, dest)
           return reject(name, perr)
         end
         if kind == '5' then
-          mkdirp(dest .. '/' .. rel)
+          local made, merr = mkdirp(dest .. '/' .. rel)
+          if not made then
+            return reject(name, merr)
+          end
         else
           local mode = octal(header:sub(101, 108))
           local ok, werr = write_file(dest, rel, body, mode % (MODE_EXEC * 2) >= MODE_EXEC)
@@ -369,7 +384,10 @@ function M.extract(path, dest, ext)
     return nil, 'archive is empty'
   end
 
-  mkdirp(dest)
+  local made, merr = mkdirp(dest)
+  if not made then
+    return nil, merr
+  end
 
   if ext == 'zip' then
     return M.unzip(buf, dest)

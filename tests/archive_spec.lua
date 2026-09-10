@@ -349,6 +349,21 @@ t.describe('archive.extract zip malformed directory', function()
     t.matches('truncated central directory', err)
   end)
 
+  t.it('reports a file that another entry then treats as a directory', function()
+    local ok, err = extract(zipf({
+      { name = 'root/a', data = 'x' },
+      { name = 'root/a/b', data = 'y' },
+    }))
+    t.falsy(ok)
+    t.matches('Cannot create directory', err)
+  end)
+
+  t.it('reports a directory entry that collides with an earlier file', function()
+    local ok, err = extract(zipf({ { name = 'root/a', data = 'x' }, { name = 'root/a/' } }))
+    t.falsy(ok)
+    t.matches('Cannot create directory', err)
+  end)
+
   t.it('reports a local header that runs off the end of the archive', function()
     -- The trailing comment plants a local-header signature in the last four
     -- bytes; the entry is pointed at it.
@@ -536,6 +551,13 @@ t.describe('archive.extract tar.gz', function()
     local ok, err = extract(flipped, 'tar.gz')
     t.falsy(ok)
     t.matches('gunzip failed', err)
+  end)
+
+  t.it('reports a tar directory that collides with an earlier file', function()
+    local bytes = gz(tarf({ { name = 'root/a', data = 'x' }, { name = 'root/a/', kind = '5' } }))
+    local ok, err = extract(bytes, 'tar.gz')
+    t.falsy(ok)
+    t.matches('Cannot create directory', err)
   end)
 
   t.it('fails on a corrupt tar header', function()
