@@ -60,9 +60,12 @@ local function run(ctx, specs)
   installer.run(ctx, specs, function(r)
     results = r
   end)
-  assert(vim.wait(30000, function()
-    return results ~= nil
-  end, 20), 'installer.run never called back')
+  assert(
+    vim.wait(30000, function()
+      return results ~= nil
+    end, 20),
+    'installer.run never called back'
+  )
   return results
 end
 
