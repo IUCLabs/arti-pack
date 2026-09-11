@@ -4,7 +4,14 @@ local spec_mod = require('arti-pack.spec')
 local M = {}
 
 local function result(spec, status, err)
-  return { name = spec.name, source = spec.source, tag = spec.tag, status = status, err = err }
+  return {
+    name = spec.name,
+    source = spec.source,
+    tag = spec.tag,
+    branch = spec.branch,
+    status = status,
+    err = err,
+  }
 end
 
 local function target_dir(ctx, spec)
@@ -29,6 +36,7 @@ end
 local function place(ctx, spec, stage, done)
   local root = fs.archive_root(stage)
   local target = target_dir(ctx, spec)
+  local had_target = fs.exists(target)
 
   fs.mkdirp(vim.fn.fnamemodify(target, ':h'))
   fs.rm_rf(target)
@@ -43,6 +51,8 @@ local function place(ctx, spec, stage, done)
   local previous = ctx.lock:get(spec.name)
   ctx.lock:set(spec.name, {
     tag = spec.tag,
+    branch = spec.branch,
+    digest = spec.digest,
     opt = spec.opt,
     source = spec.source,
     ext = spec.ext,
@@ -50,10 +60,22 @@ local function place(ctx, spec, stage, done)
     installed_at = os.time(),
   })
 
-  done(result(spec, previous and 'updated' or 'installed'))
+  -- Refetching a branch usually lands the same bytes; saying so is more useful
+  -- than reporting an update that changed nothing.
+  local status = 'installed'
+  if previous then
+    local same = had_target and spec.digest ~= nil and previous.digest == spec.digest
+    status = same and 'unchanged' or 'updated'
+  end
+
+  done(result(spec, status))
 end
 
 local function extract(ctx, spec, archive, done)
+  if spec.branch then
+    spec.digest = fs.digest(archive)
+  end
+
   local stage = fs.join(ctx.pack_dir, '.stage', spec.name)
   fs.rm_rf(stage)
   fs.mkdirp(stage)
@@ -75,7 +97,9 @@ local function download(ctx, spec, archive, done)
   end
   spec.resolved_url = url
 
-  if fs.exists(archive) and fs.verify_archive(archive, spec.ext) then
+  -- Only a tag archive is safe to serve from cache: the bytes behind a branch
+  -- archive change, so a cached one would make every update a no-op.
+  if not spec.branch and fs.exists(archive) and fs.verify_archive(archive, spec.ext) then
     return extract(ctx, spec, archive, done)
   end
 
@@ -120,14 +144,16 @@ local function download(ctx, spec, archive, done)
 end
 
 function M.install(ctx, spec, done)
-  local archive = fs.join(ctx.cache_dir, string.format('%s-%s.%s', spec.name, spec.tag, spec.ext))
+  local slot = spec.branch and string.format('%s-heads-%s', spec.name, spec.branch)
+    or string.format('%s-%s', spec.name, spec.tag)
+  local archive = fs.join(ctx.cache_dir, string.format('%s.%s', slot, spec.ext))
   local ok, err = pcall(download, ctx, spec, archive, done)
   if not ok then
     done(result(spec, 'failed', tostring(err)))
   end
 end
 
--- Failures are per plugin: one bad tag must not abandon the rest of the run.
+-- Failures are per plugin: one bad ref must not abandon the rest of the run.
 function M.run(ctx, specs, on_done)
   local results, started, finished = {}, 0, 0
   local limit = math.max(1, ctx.concurrency or 4)

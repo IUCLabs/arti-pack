@@ -9,6 +9,13 @@ local function trim(s)
   return (s:gsub('^%s+', ''):gsub('%s+$', ''))
 end
 
+-- vim.system hands argv to the OS as C strings, so a NUL truncates the value
+-- before curl sees it: the URL fetched would not be the one validated, locked
+-- and shown. Lua's %s class does not cover it, so it needs its own check.
+local function has_nul(s)
+  return s:find('\0', 1, true) ~= nil
+end
+
 local function bad_name(name)
   return name == '' or name == '.' or name == '..' or name:find('[/\\%s]') ~= nil
 end
@@ -32,13 +39,23 @@ function M.parse(entry)
     return nil, string.format('invalid source %q, expected "owner/repo"', source)
   end
 
-  local tag = entry.tag
-  if type(tag) ~= 'string' or trim(tag) == '' then
-    return nil, string.format('%s is missing a tag', source)
+  if entry.tag ~= nil and entry.branch ~= nil then
+    return nil, string.format('%s sets both a tag and a branch, pick one', source)
   end
-  tag = trim(tag)
-  if tag:find('[/\\%s]') then
-    return nil, string.format('%s has an invalid tag %q', source, tag)
+
+  -- A ref is one path segment of the archive URL, so the same rules that keep a
+  -- directory name from escaping its parent apply to it.
+  local kind = entry.branch ~= nil and 'branch' or 'tag'
+  local ref = entry.branch ~= nil and entry.branch or entry.tag
+  if type(ref) ~= 'string' or trim(ref) == '' then
+    return nil, string.format('%s is missing a tag or a branch', source)
+  end
+  ref = trim(ref)
+  if has_nul(ref) then
+    return nil, string.format('%s has a NUL byte in its %s %s', source, kind, vim.inspect(ref))
+  end
+  if bad_name(ref) then
+    return nil, string.format('%s has an invalid %s %q', source, kind, ref)
   end
 
   local ext = entry.ext or 'zip'
@@ -47,6 +64,9 @@ function M.parse(entry)
   end
 
   local name = entry.as or repo
+  if type(name) == 'string' and has_nul(name) then
+    return nil, string.format('%s has a NUL byte in its directory name %s', source, vim.inspect(name))
+  end
   if type(name) ~= 'string' or bad_name(name) then
     return nil, string.format('%s resolves to an unusable directory name %q', source, tostring(name))
   end
@@ -57,6 +77,9 @@ function M.parse(entry)
       return nil, string.format('%s has a non-string url', source)
     end
     url = trim(url)
+    if has_nul(url) then
+      return nil, string.format('%s has a NUL byte in its url %s', source, vim.inspect(url))
+    end
     if url == '' or url:find('%s') then
       return nil, string.format('%s has an invalid url %q', source, entry.url)
     end
@@ -67,7 +90,9 @@ function M.parse(entry)
     owner = owner,
     repo = repo,
     name = name,
-    tag = tag,
+    tag = kind == 'tag' and ref or nil,
+    branch = kind == 'branch' and ref or nil,
+    ref = ref,
     ext = ext,
     opt = entry.opt == true,
     url = url,
@@ -87,14 +112,18 @@ function M.check_registry(registry)
   end
   -- Whitespace left inside the URL would be baked into every download.
   local base = trim(registry)
+  if has_nul(base) then
+    return nil, string.format('registry %s has a NUL byte in it; %s', vim.inspect(registry), SETUP_HINT)
+  end
   if not base:match('^https?://[^%s/]') or base:find('%s') then
     return nil, bad
   end
   return (base:gsub('/+$', ''))
 end
 
--- Tagged source archives live at the same path shape on every GitHub-alike, so
--- the registry is just the proxy prefix in front of "<owner>/<repo>".
+-- Tag and branch source archives live at the same path shape on every
+-- GitHub-alike, so the registry is just the proxy prefix in front of
+-- "<owner>/<repo>".
 function M.url(spec, registry)
   if spec.url then
     return spec.url
@@ -109,8 +138,8 @@ function M.url(spec, registry)
     spec.repo,
     'archive',
     'refs',
-    'tags',
-    spec.tag .. '.' .. spec.ext,
+    spec.branch and 'heads' or 'tags',
+    spec.ref .. '.' .. spec.ext,
   }, '/')
 end
 

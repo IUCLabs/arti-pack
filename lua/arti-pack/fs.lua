@@ -60,6 +60,23 @@ function M.read_head(path, bytes)
   return head
 end
 
+-- Identifies what was actually fetched. A branch name says nothing about
+-- content, so the digest is what makes a branch install reportable. Archive
+-- bytes reach sha256() as a Blob, which it refuses, so they are hashed in their
+-- base64 form: an identity for the content, not the file's sha256sum.
+function M.digest(path)
+  local fd = io.open(path, 'rb')
+  if not fd then
+    return nil
+  end
+  local data = fd:read('*a')
+  fd:close()
+  if not data then
+    return nil
+  end
+  return vim.fn.sha256(vim.base64.encode(data))
+end
+
 function M.verify_archive(path, ext)
   local stat = uv.fs_stat(path)
   if not stat or stat.size == 0 then
