@@ -40,10 +40,11 @@ steps:
 
   # Publish under the tag-archive path shape so arti-pack installs itself with
   # registry ".../api/v2/remotes/nvim-plugins/files" and { 'IUCLabs/arti-pack' }.
+  # almalinux9-base trusts the internal CA; alpine does not, so the https PUT
+  # below cannot run there.
   - name: publish
-    image: alpine:3.22
+    image: registry.example.com/example/almalinux9-base:20260606
     commands:
-      - apk add --no-cache curl
       - |
         HOST="https://artifacts.example.com"
         REPO="nvim-plugins"
