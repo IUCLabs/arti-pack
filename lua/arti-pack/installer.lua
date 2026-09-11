@@ -116,6 +116,10 @@ local function download(ctx, spec, archive, done)
     tostring(ctx.timeout),
     '-o',
     tmp,
+    -- curl reads a leading-dash positional as an option, so a spec url of
+    -- "--stderr=/path" or "--config=/path" would run as a flag instead of
+    -- being fetched. "--" ends option parsing.
+    '--',
     url,
   }
 

@@ -16,8 +16,13 @@ local function has_nul(s)
   return s:find('\0', 1, true) ~= nil
 end
 
+-- A ref is spliced into the archive URL verbatim, so a character that is
+-- significant to a URL makes the fetched path differ from the validated one:
+-- "#" truncates at the fragment, "?" starts a query, "%" is decoded by the
+-- server ("%2F" reopens the traversal "/" already blocks), and curl expands
+-- "[]" and "{}" as globs into other URLs entirely.
 local function bad_name(name)
-  return name == '' or name == '.' or name == '..' or name:find('[/\\%s]') ~= nil
+  return name == '' or name == '.' or name == '..' or name:find('[/\\%s#?%%%[%]{}]') ~= nil
 end
 
 function M.parse(entry)

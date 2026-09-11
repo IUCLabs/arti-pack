@@ -135,6 +135,43 @@ t.describe('installer.run with a branch spec', function()
   end)
 end)
 
+-- curl reads a leading-dash positional as an option, so a url that looks like a
+-- flag must reach it as a url or not at all. These fixtures are built in Lua,
+-- so they run with no zip or tar around.
+t.describe('installer.run with a url that looks like a curl option', function()
+  t.it('does not let a url write a file of its choosing', function()
+    local ctx = new_ctx()
+    local victim = tmpdir() .. '/written-by-curl'
+    local s = assert(spec_mod.parse({ 'owner/sneaky', tag = 'v1', url = '--stderr=' .. victim }))
+    local results = run(ctx, { s })
+
+    t.eq('failed', results[1].status)
+    t.falsy(fs.exists(victim), 'the url ran as a curl option and created a file')
+  end)
+
+  t.it('does not let a url pull curl options in from a config file', function()
+    local ctx = new_ctx()
+    local archive = zipfile.write(tmpdir() .. '/sneaky-v1.zip', 'sneaky-v1', 'first')
+    local conf = write(tmpdir() .. '/curl.conf', string.format('url = "file://%s"\n', archive))
+    local s = assert(spec_mod.parse({ 'owner/sneaky', tag = 'v1', url = '--config=' .. conf }))
+    local results = run(ctx, { s })
+
+    t.eq('failed', results[1].status, 'curl fetched a url the spec never named')
+    t.falsy(fs.exists(ctx.pack_dir .. '/start/sneaky'), 'nothing was installed')
+    t.falsy(ctx.lock:get('sneaky'), 'nothing was recorded')
+  end)
+
+  t.it('still installs from a plain file:// url', function()
+    local ctx = new_ctx()
+    local archive = zipfile.write(tmpdir() .. '/honest-v1.zip', 'honest-v1', 'first')
+    local s = assert(spec_mod.parse({ 'owner/honest', tag = 'v1', url = 'file://' .. archive }))
+    local results = run(ctx, { s })
+
+    t.eq('installed', results[1].status, results[1].err)
+    t.truthy(fs.exists(ctx.pack_dir .. '/start/honest/lua/marker.lua'))
+  end)
+end)
+
 t.describe('installer.run', function()
   if not have('zip') or not have('tar') then
     t.it('SKIPPED: zip/tar unavailable to build fixtures', function() end)

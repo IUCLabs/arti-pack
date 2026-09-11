@@ -93,8 +93,10 @@ and never neither. Plugins install to
 `tag` and `branch` are mutually exclusive: a spec setting both, or neither, is
 rejected with an error naming the plugin and nothing is installed for it. Both
 are one path segment of the archive URL, so both are trimmed of surrounding
-whitespace and rejected if they contain inner whitespace, `/`, `\`, or are `.`
-or `..`. A branch whose name contains `/` therefore needs an explicit `url`.
+whitespace and rejected if they are `.` or `..`, or contain inner whitespace,
+`/`, `\`, or any of `#`, `?`, `%`, `[`, `]`, `{`, `}` — each of those would
+make curl fetch something other than the ref you named. A branch whose name
+contains `/` therefore needs an explicit `url`.
 
 ### Options
 

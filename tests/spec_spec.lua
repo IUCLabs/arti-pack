@@ -8,6 +8,20 @@ local NUL = string.char(0)
 -- rejected before it can diverge from what was validated and locked.
 local NULS = { 'mid' .. NUL .. 'dle', 'trailing' .. NUL, NUL }
 
+-- Each of these makes curl fetch something other than the ref it names: "#"
+-- drops the rest of the path, "?" turns it into a query, "%" is decoded by the
+-- server, and "[]"/"{}" are curl globs that fan out into other URLs.
+local URL_SIGNIFICANT = {
+  'v1#frag',
+  'v1?q=1',
+  'v1%2e%2e',
+  'v1%2Fetc',
+  'v1[1-3]',
+  'v1{a,b}',
+  'v1]x',
+  'v1}x',
+}
+
 t.describe('spec.parse', function()
   t.it('parses a full table spec', function()
     local s = assert(spec.parse({ 'nvim-lua/plenary.nvim', tag = 'v0.1.4', opt = true }))
@@ -166,6 +180,32 @@ t.describe('spec.parse', function()
       local s, err = spec.parse({ 'owner/repo', tag = 'v1', url = bad })
       t.falsy(s, 'rejects ' .. vim.inspect(bad))
       t.matches('NUL byte in its url', err)
+    end
+  end)
+
+  t.it('rejects a tag that would change the fetched url', function()
+    for _, bad in ipairs(URL_SIGNIFICANT) do
+      local s, err = spec.parse({ 'owner/repo', tag = bad })
+      t.falsy(s, 'rejects ' .. vim.inspect(bad))
+      t.matches('invalid tag', err)
+    end
+  end)
+
+  t.it('rejects a branch that would change the fetched url', function()
+    for _, bad in ipairs(URL_SIGNIFICANT) do
+      local s, err = spec.parse({ 'owner/repo', branch = bad })
+      t.falsy(s, 'rejects ' .. vim.inspect(bad))
+      t.matches('invalid branch', err)
+    end
+  end)
+
+  -- curl sends these through the path byte for byte, so they still name the ref
+  -- they were validated as. Rejecting them would lock out real upstream tags.
+  t.it('keeps accepting ref characters that reach the server unchanged', function()
+    for _, good in ipairs({ 'v1+2', 'v1@host', 'v1:2', 'release_1.2', 'v1~rc1', 'v1,2', 'v1;x', 'v1&x' }) do
+      local s = spec.parse({ 'owner/repo', tag = good })
+      t.truthy(s, 'accepts ' .. vim.inspect(good))
+      t.eq(REGISTRY .. '/owner/repo/archive/refs/tags/' .. good .. '.zip', spec.url(s, REGISTRY))
     end
   end)
 
