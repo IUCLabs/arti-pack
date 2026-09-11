@@ -142,6 +142,10 @@ hrsh7th/cmp-path                 @main          start tracking branch main, fetc
 nvim-lua/plenary.nvim            v0.1.4         start installed
 ```
 
+The digest is a content identity, not a file checksum: Neovim's `sha256()`
+refuses binary input, so it hashes the archive's base64 form. It will not match
+`sha256sum <archive>`.
+
 A branch plugin is never reported as up to date: nothing on disk can know
 whether upstream has moved. After an update, an unchanged digest is reported as
 `unchanged` rather than as an update that changed nothing.

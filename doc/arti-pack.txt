@@ -108,6 +108,10 @@ one. |:ArtiPackList| reports that rather than guessing: >
     hrsh7th/cmp-path     @main    start  tracking branch main, fetched
                                          2026-09-08 10:14 (7db8f64a)
 <
+The digest is a content identity, not a file checksum: Neovim's sha256()
+refuses binary input, so it hashes the archive's base64 form. It will not
+match sha256sum on the archive.
+
 A branch plugin is never reported as up to date, because nothing on disk can
 know whether upstream has moved. An update that brings back the same digest is
 reported as unchanged, not as an update.
