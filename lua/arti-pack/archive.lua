@@ -70,15 +70,24 @@ local function reject(name, why)
   return nil, string.format('%s: %s', name, why)
 end
 
+-- vim.fn.mkdir raises when a path component is an existing file, which a
+-- hostile archive can arrange by shipping a file and then a path under it.
 local function mkdirp(path)
-  vim.fn.mkdir(path, 'p')
+  local ok, err = pcall(vim.fn.mkdir, path, 'p')
+  if not ok then
+    return nil, (tostring(err):gsub('^Vim:', ''))
+  end
+  return true
 end
 
 local function write_file(dest, rel, data, executable)
   local path = dest .. '/' .. rel
   local parent = path:match('^(.*)/[^/]+$')
   if parent then
-    mkdirp(parent)
+    local made, merr = mkdirp(parent)
+    if not made then
+      return nil, string.format('%s: %s', rel, merr)
+    end
   end
   local fd, err = io.open(path, 'wb')
   if not fd then
@@ -140,6 +149,11 @@ local function zip_entries(buf)
     if u32(buf, pos) ~= CD_SIG then
       return nil, 'malformed central directory'
     end
+    -- The fixed 46-byte header has to be there in full, otherwise the fields
+    -- read below are nil and the parse blows up instead of reporting.
+    if pos + 45 > #buf then
+      return nil, 'truncated central directory'
+    end
     local namelen = u16(buf, pos + 28)
     local entry = {
       version_made_by = u16(buf, pos + 4),
@@ -165,6 +179,9 @@ local function zip_data(buf, entry)
   local lho = entry.local_offset + 1
   if u32(buf, lho) ~= LOCAL_SIG then
     return reject(entry.name, 'invalid local header signature')
+  end
+  if lho + 29 > #buf then
+    return reject(entry.name, 'truncated local header')
   end
   local start = lho + 30 + u16(buf, lho + 26) + u16(buf, lho + 28)
 
@@ -220,7 +237,10 @@ function M.unzip(buf, dest)
     end
 
     if entry.name:sub(-1) == '/' then
-      mkdirp(dest .. '/' .. rel)
+      local made, merr = mkdirp(dest .. '/' .. rel)
+      if not made then
+        return reject(entry.name, merr)
+      end
     else
       local data, derr = zip_data(buf, entry)
       if not data then
@@ -262,6 +282,10 @@ local function pax_records(block)
       break
     end
     len = tonumber(len)
+    -- A zero length would leave pos where it is and spin forever.
+    if len < 1 then
+      break
+    end
     local record = block:sub(rest, pos + len - 2)
     local key, value = record:match('^([^=]+)=(.*)$')
     if key then
@@ -327,7 +351,10 @@ function M.untar(buf, dest)
           return reject(name, perr)
         end
         if kind == '5' then
-          mkdirp(dest .. '/' .. rel)
+          local made, merr = mkdirp(dest .. '/' .. rel)
+          if not made then
+            return reject(name, merr)
+          end
         else
           local mode = octal(header:sub(101, 108))
           local ok, werr = write_file(dest, rel, body, mode % (MODE_EXEC * 2) >= MODE_EXEC)
@@ -357,7 +384,10 @@ function M.extract(path, dest, ext)
     return nil, 'archive is empty'
   end
 
-  mkdirp(dest)
+  local made, merr = mkdirp(dest)
+  if not made then
+    return nil, merr
+  end
 
   if ext == 'zip' then
     return M.unzip(buf, dest)
