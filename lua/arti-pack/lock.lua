@@ -74,14 +74,37 @@ function M:names()
   return names
 end
 
--- A plugin is current when the recorded tag and load style both still match the
+-- A plugin is current when the recorded ref and load style both still match the
 -- spec; a flipped opt flag has to move the directory, so it counts as changed.
+-- For a branch this answers "are we tracking the ref you asked for", not "is the
+-- installed content still what that branch points at": a branch moves upstream
+-- and nothing on disk can tell us that it has.
 function M:is_current(spec)
   local entry = self.entries[spec.name]
   if not entry then
     return false
   end
-  return entry.tag == spec.tag and (entry.opt == true) == (spec.opt == true)
+  if (entry.opt == true) ~= (spec.opt == true) then
+    return false
+  end
+  if spec.branch then
+    return entry.branch == spec.branch
+  end
+  return entry.tag == spec.tag and entry.branch == nil
+end
+
+-- The whole update policy, in one place. A tag is immutable, so a matching entry
+-- with its directory still on disk needs no work. A branch is mutable, so it is
+-- refetched only when asked for: a forced sync, or an update run.
+function M:needs_install(spec, opts)
+  opts = opts or {}
+  if opts.force then
+    return true
+  end
+  if not (self:is_current(spec) and opts.present) then
+    return true
+  end
+  return opts.update == true and spec.branch ~= nil
 end
 
 return M

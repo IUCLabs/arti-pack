@@ -9,7 +9,11 @@ end
 
 vim.api.nvim_create_user_command('ArtiPackSync', function(cmd)
   arti().sync({ force = cmd.bang })
-end, { bang = true, desc = 'Install missing arti-pack plugins and update changed tags' })
+end, { bang = true, desc = 'Install missing arti-pack plugins and apply changed refs' })
+
+vim.api.nvim_create_user_command('ArtiPackUpdate', function()
+  arti().update()
+end, { desc = 'Refetch every branch-tracking plugin' })
 
 vim.api.nvim_create_user_command('ArtiPackClean', function()
   arti().clean()

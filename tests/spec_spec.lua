@@ -35,6 +35,55 @@ t.describe('spec.parse', function()
     t.matches('missing a tag', err)
   end)
 
+  t.it('parses a branch spec', function()
+    local s = assert(spec.parse({ 'hrsh7th/cmp-path', branch = 'main' }))
+    t.eq('main', s.branch)
+    t.eq('main', s.ref)
+    t.eq(nil, s.tag, 'a branch spec carries no tag')
+    t.eq('cmp-path', s.name)
+  end)
+
+  t.it('rejects a spec that sets both a tag and a branch', function()
+    local s, err = spec.parse({ 'owner/repo', tag = 'v1', branch = 'main' })
+    t.falsy(s)
+    t.matches('sets both a tag and a branch', err)
+  end)
+
+  t.it('rejects a spec with neither a tag nor a branch', function()
+    local s, err = spec.parse({ 'owner/repo' })
+    t.falsy(s)
+    t.matches('missing a tag or a branch', err)
+  end)
+
+  t.it('rejects a branch that would reshape the archive path', function()
+    for _, bad in ipairs({ '..', '.', 'feature/foo', '../../etc', 'a\\b', 'ma in' }) do
+      local s, err = spec.parse({ 'owner/repo', branch = bad })
+      t.falsy(s, 'rejects ' .. vim.inspect(bad))
+      t.matches('invalid branch', err)
+    end
+  end)
+
+  t.it('rejects an empty branch', function()
+    for _, bad in ipairs({ '', '   ', 42 }) do
+      local s, err = spec.parse({ 'owner/repo', branch = bad })
+      t.falsy(s, 'rejects ' .. vim.inspect(bad))
+      t.matches('missing a tag or a branch', err)
+    end
+  end)
+
+  t.it('rejects a tag that would reshape the archive path', function()
+    for _, bad in ipairs({ '..', '.', 'a\\b' }) do
+      local s, err = spec.parse({ 'owner/repo', tag = bad })
+      t.falsy(s, 'rejects ' .. vim.inspect(bad))
+      t.matches('invalid tag', err)
+    end
+  end)
+
+  t.it('trims surrounding whitespace from a branch', function()
+    local s = assert(spec.parse({ 'owner/repo', branch = '  main \n' }))
+    t.eq('main', s.branch)
+  end)
+
   t.it('rejects a source without an owner', function()
     local s, err = spec.parse({ 'plenary.nvim', tag = 'v1' })
     t.falsy(s)
@@ -119,6 +168,26 @@ t.describe('spec.url', function()
       t.falsy(url, 'rejects ' .. vim.inspect(bad))
       t.matches('is not an http%(s%) URL', err)
     end
+  end)
+
+  t.it('builds a branch archive url', function()
+    local s = assert(spec.parse({ 'hrsh7th/cmp-path', branch = 'main' }))
+    t.eq(REGISTRY .. '/hrsh7th/cmp-path/archive/refs/heads/main.zip', spec.url(s, REGISTRY))
+  end)
+
+  t.it('builds a branch archive url for tar.gz', function()
+    local s = assert(spec.parse({ 'hrsh7th/vim-vsnip', branch = 'master', ext = 'tar.gz' }))
+    t.eq(REGISTRY .. '/hrsh7th/vim-vsnip/archive/refs/heads/master.tar.gz', spec.url(s, REGISTRY))
+  end)
+
+  t.it('does not double up on a trailing registry slash for a branch', function()
+    local s = assert(spec.parse({ 'owner/repo', branch = 'main' }))
+    t.eq(REGISTRY .. '/owner/repo/archive/refs/heads/main.zip', spec.url(s, REGISTRY .. '///'))
+  end)
+
+  t.it('lets an explicit url bypass the registry for a branch', function()
+    local s = assert(spec.parse({ 'owner/repo', branch = 'main', url = 'https://example.test/main.zip' }))
+    t.eq('https://example.test/main.zip', spec.url(s, REGISTRY))
   end)
 
   t.it('passes an explicit url straight through', function()

@@ -3,6 +3,7 @@ local fs = require('arti-pack.fs')
 local installer = require('arti-pack.installer')
 local Lock = require('arti-pack.lock')
 local spec_mod = require('arti-pack.spec')
+local zipfile = require('tests.zipfile')
 
 local function tmpdir()
   local dir = vim.fn.tempname()
@@ -73,6 +74,66 @@ local function spec_for(source, tag, archive, extra)
   local entry = vim.tbl_extend('force', { source, tag = tag, url = 'file://' .. archive }, extra or {})
   return assert(spec_mod.parse(entry))
 end
+
+-- Branch fixtures are built in Lua, so these run with no zip or tar around.
+t.describe('installer.run with a branch spec', function()
+  local function branch_spec(source, branch, archive)
+    return assert(spec_mod.parse({ source, branch = branch, url = 'file://' .. archive }))
+  end
+
+  t.it('installs a branch archive and records the branch, not a tag', function()
+    local ctx = new_ctx()
+    local archive = zipfile.write(tmpdir() .. '/cmp-path-main.zip', 'cmp-path-main', 'first')
+    local results = run(ctx, { branch_spec('hrsh7th/cmp-path', 'main', archive) })
+
+    t.eq('installed', results[1].status, results[1].err)
+    t.truthy(fs.exists(ctx.pack_dir .. '/start/cmp-path/lua/marker.lua'), 'wrapper directory is stripped')
+
+    local entry = ctx.lock:get('cmp-path')
+    t.eq('main', entry.branch)
+    t.eq(nil, entry.tag, 'a branch is not recorded as a version')
+    t.eq(64, #entry.digest, 'the fetched archive is identified by digest')
+    t.truthy(type(entry.installed_at) == 'number', 'the fetch time is recorded')
+  end)
+
+  t.it('reports a refetch that brought back the same bytes as unchanged', function()
+    local ctx = new_ctx()
+    local archive = zipfile.write(tmpdir() .. '/cmp-path-main.zip', 'cmp-path-main', 'first')
+    run(ctx, { branch_spec('hrsh7th/cmp-path', 'main', archive) })
+    local before = ctx.lock:get('cmp-path').digest
+
+    local results = run(ctx, { branch_spec('hrsh7th/cmp-path', 'main', archive) })
+    t.eq('unchanged', results[1].status, results[1].err)
+    t.eq(before, ctx.lock:get('cmp-path').digest)
+  end)
+
+  t.it('reports a moved branch as an update and replaces the tree', function()
+    local ctx = new_ctx()
+    local path = tmpdir() .. '/cmp-path-main.zip'
+    run(ctx, { branch_spec('hrsh7th/cmp-path', 'main', zipfile.write(path, 'cmp-path-main', 'first')) })
+    local before = ctx.lock:get('cmp-path').digest
+    write(ctx.pack_dir .. '/start/cmp-path/leftover.txt', 'stale')
+
+    zipfile.write(path, 'cmp-path-main', 'second')
+    local results = run(ctx, { branch_spec('hrsh7th/cmp-path', 'main', path) })
+    t.eq('updated', results[1].status, results[1].err)
+    t.falsy(fs.exists(ctx.pack_dir .. '/start/cmp-path/leftover.txt'), 'stale files are cleared')
+    t.truthy(before ~= ctx.lock:get('cmp-path').digest, 'the recorded digest follows the branch')
+  end)
+
+  t.it('never serves a branch from the archive cache', function()
+    local ctx = new_ctx()
+    local archive = zipfile.write(tmpdir() .. '/cmp-path-main.zip', 'cmp-path-main', 'first')
+    run(ctx, { branch_spec('hrsh7th/cmp-path', 'main', archive) })
+
+    -- With the source gone a cached archive would silently succeed, which is
+    -- exactly what would make an update a no-op.
+    vim.fn.delete(archive)
+    local results = run(ctx, { branch_spec('hrsh7th/cmp-path', 'main', archive) })
+    t.eq('failed', results[1].status)
+    t.matches('download failed', results[1].err)
+  end)
+end)
 
 t.describe('installer.run', function()
   if not have('zip') or not have('tar') then

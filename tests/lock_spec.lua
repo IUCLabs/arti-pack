@@ -25,6 +25,23 @@ t.describe('lock', function()
     t.eq({ tag = 'v0.1.4', opt = false }, reloaded:get('plenary.nvim'))
   end)
 
+  t.it('round-trips a branch entry with what identifies the fetched content', function()
+    local path = tmpdir() .. '/lock.json'
+    local entry = {
+      branch = 'main',
+      digest = string.rep('a', 64),
+      installed_at = 1757000000,
+      opt = false,
+      source = 'hrsh7th/cmp-path',
+      ext = 'zip',
+    }
+    local lock = Lock.new(path)
+    lock:set('cmp-path', entry)
+    t.truthy(lock:save())
+
+    t.eq(entry, Lock.new(path):load():get('cmp-path'))
+  end)
+
   t.it('starts empty when the state file does not exist', function()
     local lock = Lock.new(tmpdir() .. '/absent.json'):load()
     t.eq({}, lock:names())
@@ -100,5 +117,68 @@ t.describe('lock.is_current', function()
   t.it('is false when the plugin moved between start and opt', function()
     local s = assert(spec.parse({ 'owner/repo', tag = 'v1', opt = true }))
     t.falsy(make({ tag = 'v1', opt = false }):is_current(s))
+  end)
+
+  t.it('is true when the tracked branch still matches', function()
+    local s = assert(spec.parse({ 'owner/repo', branch = 'main' }))
+    t.truthy(make({ branch = 'main', opt = false }):is_current(s))
+  end)
+
+  t.it('is false when the spec switched to another branch', function()
+    local s = assert(spec.parse({ 'owner/repo', branch = 'master' }))
+    t.falsy(make({ branch = 'main', opt = false }):is_current(s))
+  end)
+
+  t.it('is false when a spec swaps between a tag and a branch', function()
+    local tagged = assert(spec.parse({ 'owner/repo', tag = 'v1' }))
+    local branched = assert(spec.parse({ 'owner/repo', branch = 'main' }))
+    t.falsy(make({ branch = 'main', opt = false }):is_current(tagged))
+    t.falsy(make({ tag = 'v1', opt = false }):is_current(branched))
+  end)
+end)
+
+t.describe('lock.needs_install', function()
+  local function make(entry)
+    local lock = Lock.new(tmpdir() .. '/lock.json')
+    if entry then
+      lock:set('repo', entry)
+    end
+    return lock
+  end
+
+  local tagged = assert(spec.parse({ 'owner/repo', tag = 'v1' }))
+  local branched = assert(spec.parse({ 'owner/repo', branch = 'main' }))
+
+  t.it('installs anything that is missing from the lockfile', function()
+    t.truthy(make(nil):needs_install(tagged, { present = false }))
+    t.truthy(make(nil):needs_install(branched, { present = false }))
+  end)
+
+  t.it('installs anything whose directory is gone', function()
+    t.truthy(make({ tag = 'v1' }):needs_install(tagged, { present = false }))
+    t.truthy(make({ branch = 'main' }):needs_install(branched, { present = false }))
+  end)
+
+  t.it('skips an installed tag, which cannot have moved', function()
+    t.falsy(make({ tag = 'v1' }):needs_install(tagged, { present = true }))
+    t.falsy(make({ tag = 'v1' }):needs_install(tagged, { present = true, update = true }))
+  end)
+
+  t.it('leaves an installed branch alone on a plain sync', function()
+    t.falsy(make({ branch = 'main' }):needs_install(branched, { present = true }))
+  end)
+
+  t.it('refetches an installed branch on an update run', function()
+    t.truthy(make({ branch = 'main' }):needs_install(branched, { present = true, update = true }))
+  end)
+
+  t.it('refetches everything when forced', function()
+    t.truthy(make({ tag = 'v1' }):needs_install(tagged, { present = true, force = true }))
+    t.truthy(make({ branch = 'main' }):needs_install(branched, { present = true, force = true }))
+  end)
+
+  t.it('installs a branch whose name changed even without an update run', function()
+    local other = assert(spec.parse({ 'owner/repo', branch = 'master' }))
+    t.truthy(make({ branch = 'main' }):needs_install(other, { present = true }))
   end)
 end)

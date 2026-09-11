@@ -59,7 +59,7 @@ local function installed_dir(ctx, name, opt)
 end
 
 local function finalise(ctx, results)
-  local counts = { installed = 0, updated = 0, failed = 0 }
+  local counts = { installed = 0, updated = 0, unchanged = 0, failed = 0 }
 
   for _, res in ipairs(results) do
     counts[res.status] = (counts[res.status] or 0) + 1
@@ -85,7 +85,7 @@ local function finalise(ctx, results)
   end
 
   local parts = {}
-  for _, key in ipairs({ 'installed', 'updated', 'failed' }) do
+  for _, key in ipairs({ 'installed', 'updated', 'unchanged', 'failed' }) do
     if counts[key] > 0 then
       table.insert(parts, string.format('%d %s', counts[key], key))
     end
@@ -96,6 +96,25 @@ local function finalise(ctx, results)
   else
     notify(table.concat(parts, ', '), counts.failed > 0 and vim.log.levels.WARN or vim.log.levels.INFO)
   end
+end
+
+-- A branch install is only as fresh as the last fetch, and a plain sync does not
+-- fetch it again, so an idle run says what it did not check instead of claiming
+-- everything is current.
+local function idle_message(specs)
+  local branches = 0
+  for _, spec in ipairs(specs) do
+    if spec.branch then
+      branches = branches + 1
+    end
+  end
+  if branches == 0 then
+    return 'everything up to date'
+  end
+  return string.format(
+    'nothing to install; %d branch plugin(s) not rechecked, :ArtiPackUpdate refetches them',
+    branches
+  )
 end
 
 function M.sync(opts)
@@ -112,14 +131,18 @@ function M.sync(opts)
   local ctx = context()
   local pending = {}
   for _, spec in ipairs(specs) do
-    local current = ctx.lock:is_current(spec) and fs.exists(installed_dir(ctx, spec.name, spec.opt))
-    if opts.force or not current then
+    local wanted = ctx.lock:needs_install(spec, {
+      force = opts.force,
+      update = opts.update,
+      present = fs.exists(installed_dir(ctx, spec.name, spec.opt)),
+    })
+    if wanted then
       table.insert(pending, spec)
     end
   end
 
   if #pending == 0 then
-    return notify('everything up to date')
+    return notify(opts.update and 'no branch-tracking plugins to update' or idle_message(specs))
   end
 
   local reg_err = registry_error(pending, ctx.registry)
@@ -133,6 +156,11 @@ function M.sync(opts)
     running = false
     finalise(ctx, results)
   end)
+end
+
+-- Branch archives are mutable, so nothing refetches them implicitly.
+function M.update()
+  return M.sync({ update = true })
 end
 
 function M.clean()
@@ -179,6 +207,24 @@ function M.clean()
   end
 end
 
+local function locked_ref(entry)
+  if entry.branch then
+    return 'branch ' .. entry.branch
+  end
+  return tostring(entry.tag)
+end
+
+local function fetched(entry)
+  if type(entry.installed_at) ~= 'number' then
+    return 'at an unknown time'
+  end
+  local stamp = os.date('%Y-%m-%d %H:%M', entry.installed_at)
+  if type(entry.digest) == 'string' then
+    return string.format('%s (%s)', stamp, entry.digest:sub(1, 8))
+  end
+  return stamp
+end
+
 function M.list()
   local specs, errors = spec_mod.parse_all(M.config.plugins)
   local ctx = context()
@@ -190,16 +236,18 @@ function M.list()
     if not entry then
       state = 'missing'
     elseif not ctx.lock:is_current(spec) then
-      state = 'outdated (' .. tostring(entry.tag) .. ')'
+      state = 'outdated (' .. locked_ref(entry) .. ')'
     elseif not fs.exists(installed_dir(ctx, spec.name, spec.opt)) then
       state = 'gone from disk'
+    elseif spec.branch then
+      -- A branch may have moved upstream since this was fetched and nothing here
+      -- can know, so report what was installed and when, never "installed".
+      state = string.format('tracking branch %s, fetched %s', spec.branch, fetched(entry))
     else
       state = 'installed'
     end
-    table.insert(
-      lines,
-      string.format('%-32s %-14s %-5s %s', spec.source, spec.tag, spec.opt and 'opt' or 'start', state)
-    )
+    local ref = spec.branch and ('@' .. spec.branch) or spec.tag
+    table.insert(lines, string.format('%-32s %-14s %-5s %s', spec.source, ref, spec.opt and 'opt' or 'start', state))
   end
 
   for _, name in ipairs(ctx.lock:names()) do

@@ -1,6 +1,7 @@
 local t = require('tests.harness')
 local fs = require('arti-pack.fs')
 local Lock = require('arti-pack.lock')
+local zipfile = require('tests.zipfile')
 local arti = require('arti-pack')
 
 local function tmpdir()
@@ -87,11 +88,21 @@ local function install_fake(name, sub, tag)
   record(name, tag, sub == 'opt')
 end
 
+local function install_branch_fake(name, branch, at)
+  place_dir(name, 'start')
+  local l = lock()
+  l:set(name, { branch = branch, opt = false, digest = string.rep('b', 64), installed_at = at })
+  assert(l:save())
+end
+
 -- sync finishes asynchronously; its closing notification is the only signal.
 local function is_terminal(msg)
   return msg:find('everything up to date', 1, true) ~= nil
+    or msg:find('nothing to install', 1, true) ~= nil
+    or msg:find('no branch-tracking plugins', 1, true) ~= nil
     or msg:find('%d+ installed') ~= nil
     or msg:find('%d+ updated') ~= nil
+    or msg:find('%d+ unchanged') ~= nil
     or msg:find('%d+ failed') ~= nil
 end
 
@@ -112,6 +123,12 @@ end
 local function sync(opts)
   local before = #env.notices
   arti.sync(opts)
+  drain(before)
+end
+
+local function update()
+  local before = #env.notices
+  arti.update()
   drain(before)
 end
 
@@ -353,6 +370,89 @@ t.describe('arti-pack.sync', function()
   end)
 end)
 
+-- Branch fixtures are built in Lua, so these run with no zip or tar around.
+t.describe('arti-pack branch tracking', function()
+  local function branch_entry(source, branch, archive)
+    return { source, branch = branch, url = 'file://' .. archive }
+  end
+
+  local function setup_branch(archive)
+    arti.setup({ auto_sync = false, plugins = { branch_entry('hrsh7th/cmp-path', 'main', archive) } })
+  end
+
+  t.it('installs a branch plugin and records the branch it tracks', function()
+    use_env()
+    local archive = zipfile.write(tmpdir() .. '/cmp-path-main.zip', 'cmp-path-main', 'first')
+    setup_branch(archive)
+    sync()
+
+    t.truthy(fs.exists(env.pack_dir .. '/start/cmp-path/lua/marker.lua'))
+    t.eq('main', lock():get('cmp-path').branch)
+    t.eq(nil, lock():get('cmp-path').tag)
+  end)
+
+  t.it('does not refetch a branch on an ordinary sync, and says so', function()
+    use_env()
+    local path = tmpdir() .. '/cmp-path-main.zip'
+    setup_branch(zipfile.write(path, 'cmp-path-main', 'first'))
+    sync()
+
+    zipfile.write(path, 'cmp-path-main', 'second')
+    env.notices = {}
+    sync()
+
+    t.matches('nothing to install', last_notice())
+    t.matches('1 branch plugin%(s%) not rechecked', last_notice())
+    t.matches('first', table.concat(vim.fn.readfile(env.pack_dir .. '/start/cmp-path/lua/marker.lua'), '\n'))
+  end)
+
+  t.it('refetches a moved branch on update', function()
+    use_env()
+    local path = tmpdir() .. '/cmp-path-main.zip'
+    setup_branch(zipfile.write(path, 'cmp-path-main', 'first'))
+    sync()
+
+    zipfile.write(path, 'cmp-path-main', 'second')
+    env.notices = {}
+    update()
+
+    t.matches('1 updated', last_notice())
+    t.matches('second', table.concat(vim.fn.readfile(env.pack_dir .. '/start/cmp-path/lua/marker.lua'), '\n'))
+  end)
+
+  t.it('reports an update that changed nothing as unchanged', function()
+    use_env()
+    local archive = zipfile.write(tmpdir() .. '/cmp-path-main.zip', 'cmp-path-main', 'first')
+    setup_branch(archive)
+    sync()
+
+    env.notices = {}
+    update()
+    t.matches('1 unchanged', last_notice())
+  end)
+
+  t.it('has nothing to update when every plugin is pinned to a tag', function()
+    use_env()
+    arti.setup({ auto_sync = false, plugins = { { 'owner/here.nvim', tag = 'v1' } } })
+    install_fake('here.nvim', 'start', 'v1')
+
+    env.notices = {}
+    update()
+    t.matches('no branch%-tracking plugins to update', last_notice())
+  end)
+
+  t.it('installs a branch plugin whose directory disappeared', function()
+    use_env()
+    local archive = zipfile.write(tmpdir() .. '/cmp-path-main.zip', 'cmp-path-main', 'first')
+    setup_branch(archive)
+    sync()
+    fs.rm_rf(env.pack_dir .. '/start/cmp-path')
+
+    sync()
+    t.truthy(fs.exists(env.pack_dir .. '/start/cmp-path/lua/marker.lua'))
+  end)
+end)
+
 t.describe('arti-pack.clean', function()
   t.it('removes the directories and lock entries that are no longer configured', function()
     use_env()
@@ -419,6 +519,39 @@ t.describe('arti-pack.clean', function()
     t.matches('missing a tag', notices(), 'the parse error is reported')
     t.matches('clean aborted', last_notice())
   end)
+
+  t.it('keeps a plugin that is configured to track a branch', function()
+    use_env()
+    arti.setup({ auto_sync = false, plugins = { { 'hrsh7th/cmp-path', branch = 'main' } } })
+    install_branch_fake('cmp-path', 'main', 1757000000)
+    install_fake('drop.nvim', 'start')
+
+    arti.clean()
+
+    t.truthy(fs.exists(env.pack_dir .. '/start/cmp-path/marker.lua'), 'a branch plugin is still configured')
+    t.falsy(fs.exists(env.pack_dir .. '/start/drop.nvim'))
+    t.eq({ 'cmp-path' }, lock():names())
+  end)
+
+  t.it('deletes nothing when a branch spec is in error', function()
+    use_env()
+    arti.setup({
+      auto_sync = false,
+      plugins = {
+        { 'hrsh7th/cmp-path', branch = 'main' },
+        { 'owner/broken.nvim', tag = 'v1', branch = 'main' },
+      },
+    })
+    install_branch_fake('cmp-path', 'main', 1757000000)
+    install_fake('orphan.nvim', 'start')
+
+    arti.clean()
+
+    t.truthy(fs.exists(env.pack_dir .. '/start/cmp-path'))
+    t.truthy(fs.exists(env.pack_dir .. '/start/orphan.nvim'), 'nothing is deleted from a partial spec set')
+    t.matches('sets both a tag and a branch', notices())
+    t.matches('clean aborted', last_notice())
+  end)
 end)
 
 t.describe('arti-pack.list', function()
@@ -461,6 +594,37 @@ t.describe('arti-pack.list', function()
     t.matches('missing$', line_for(lines, 'owner/new.nvim'))
     t.matches('orphaned$', line_for(lines, 'orphan.nvim'))
     t.eq(5, #lines)
+  end)
+
+  t.it('never claims a branch plugin is up to date', function()
+    use_env()
+    arti.setup({ auto_sync = false, plugins = { { 'hrsh7th/cmp-path', branch = 'main' } } })
+    install_branch_fake('cmp-path', 'main', 1757000000)
+
+    local line = arti.list()[1]
+
+    t.matches('@main', line, 'the branch is shown in place of a version')
+    t.matches('tracking branch main, fetched 20', line)
+    t.matches('%(bbbbbbbb%)$', line, 'the fetched archive digest is shown')
+    t.falsy(line:find('installed', 1, true), 'a branch install is never reported as simply installed')
+  end)
+
+  t.it('reports a branch plugin whose lock entry tracks another branch', function()
+    use_env()
+    arti.setup({ auto_sync = false, plugins = { { 'hrsh7th/cmp-path', branch = 'master' } } })
+    install_branch_fake('cmp-path', 'main', 1757000000)
+
+    t.matches('outdated %(branch main%)$', arti.list()[1])
+  end)
+
+  t.it('reports a branch plugin that is missing from disk', function()
+    use_env()
+    arti.setup({ auto_sync = false, plugins = { { 'hrsh7th/cmp-path', branch = 'main' } } })
+    local l = lock()
+    l:set('cmp-path', { branch = 'main', opt = false, installed_at = 1757000000 })
+    assert(l:save())
+
+    t.matches('gone from disk$', arti.list()[1])
   end)
 
   t.it('lists spec errors alongside the plugins', function()
