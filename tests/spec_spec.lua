@@ -2,6 +2,11 @@ local t = require('tests.harness')
 local spec = require('arti-pack.spec')
 
 local REGISTRY = 'https://artifacts.example.com/artifactory/github-remote'
+local NUL = string.char(0)
+
+-- A NUL truncates the value in argv, so anything that reaches curl must be
+-- rejected before it can diverge from what was validated and locked.
+local NULS = { 'mid' .. NUL .. 'dle', 'trailing' .. NUL, NUL }
 
 t.describe('spec.parse', function()
   t.it('parses a full table spec', function()
@@ -131,6 +136,47 @@ t.describe('spec.parse', function()
     t.eq('https://example.test/a.zip', s.url)
   end)
 
+  t.it('rejects a tag carrying a NUL byte', function()
+    for _, bad in ipairs(NULS) do
+      local s, err = spec.parse({ 'owner/repo', tag = bad })
+      t.falsy(s, 'rejects ' .. vim.inspect(bad))
+      t.matches('NUL byte in its tag', err)
+    end
+  end)
+
+  t.it('rejects a branch carrying a NUL byte', function()
+    for _, bad in ipairs(NULS) do
+      local s, err = spec.parse({ 'owner/repo', branch = bad })
+      t.falsy(s, 'rejects ' .. vim.inspect(bad))
+      t.matches('NUL byte in its branch', err)
+    end
+  end)
+
+  t.it('rejects an "as" name carrying a NUL byte', function()
+    for _, bad in ipairs(NULS) do
+      local s, err = spec.parse({ 'owner/repo', tag = 'v1', as = bad })
+      t.falsy(s, 'rejects ' .. vim.inspect(bad))
+      t.matches('NUL byte in its directory name', err)
+    end
+  end)
+
+  t.it('rejects a url carrying a NUL byte', function()
+    local urls = { 'https://example.test/a' .. NUL .. 'b.zip', 'https://example.test/a.zip' .. NUL, NUL }
+    for _, bad in ipairs(urls) do
+      local s, err = spec.parse({ 'owner/repo', tag = 'v1', url = bad })
+      t.falsy(s, 'rejects ' .. vim.inspect(bad))
+      t.matches('NUL byte in its url', err)
+    end
+  end)
+
+  t.it('rejects a source carrying a NUL byte', function()
+    for _, bad in ipairs(NULS) do
+      local s, err = spec.parse({ 'owner/' .. bad, tag = 'v1' })
+      t.falsy(s, 'rejects ' .. vim.inspect(bad))
+      t.matches('expected "owner/repo"', err)
+    end
+  end)
+
   t.it('rejects a url with whitespace inside it', function()
     for _, bad in ipairs({ 'https://example.test/a b.zip', 'https://example\n.test/a.zip', '   ' }) do
       local s, err = spec.parse({ 'owner/repo', tag = 'v1', url = bad })
@@ -239,6 +285,15 @@ t.describe('spec.check_registry', function()
       local base, err = spec.check_registry(bad)
       t.falsy(base, 'rejects ' .. vim.inspect(bad))
       t.matches('is not an http%(s%) URL', err)
+    end
+  end)
+
+  t.it('rejects a registry carrying a NUL byte', function()
+    local bads = { 'https://artifacts.example.com/g' .. NUL .. 'h', REGISTRY .. NUL, NUL }
+    for _, bad in ipairs(bads) do
+      local base, err = spec.check_registry(bad)
+      t.falsy(base, 'rejects ' .. vim.inspect(bad))
+      t.matches('NUL byte', err)
     end
   end)
 
