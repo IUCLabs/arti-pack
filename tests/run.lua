@@ -1,14 +1,20 @@
 local root = vim.fn.fnamemodify(debug.getinfo(1, 'S').source:sub(2), ':p:h:h')
-package.path = table.concat({
-  root .. '/lua/?.lua',
-  root .. '/lua/?/init.lua',
-  root .. '/?.lua',
-  package.path,
-}, ';')
+
+local hermetic = dofile(root .. '/tests/hermetic.lua')
+package.loaded['tests.hermetic'] = hermetic
+hermetic.install(root)
 
 local t = require('tests.harness')
 
-for _, name in ipairs({ 'spec_spec', 'fs_spec', 'archive_spec', 'lock_spec', 'installer_spec', 'init_spec' }) do
+for _, name in ipairs({
+  'hermetic_spec',
+  'spec_spec',
+  'fs_spec',
+  'archive_spec',
+  'lock_spec',
+  'installer_spec',
+  'init_spec',
+}) do
   require('tests.' .. name)
 end
 
