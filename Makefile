@@ -6,8 +6,10 @@ BARE_VERSION = $(patsubst v%,%,$(VERSION))
 DIST = dist
 ARCHIVE = $(DIST)/arti-pack-$(BARE_VERSION).zip
 
+# --clean keeps the user's config and site packages off the runtimepath, so an
+# installed arti-pack cannot stand in for the working tree.
 test:
-	nvim --headless -l tests/run.lua
+	nvim --clean --headless -l tests/run.lua
 
 lint:
 	luacheck lua tests
