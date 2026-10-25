@@ -58,10 +58,17 @@ steps:
           echo "$$PATH_IN_REPO already published (HTTP $$code); skipping upload"
           exit 0
         fi
+        set -o pipefail
+        VAULT="https://vault.example.com:8200"
+        AUTH=$$(mktemp)
+        VT=$$(jq -n --rawfile jwt /var/run/secrets/kubernetes.io/serviceaccount/token '{role:"ci-writer",jwt:$$jwt}' \
+          | curl -sf -d @- "$$VAULT/v1/auth/kubernetes/login" | jq -er .auth.client_token) || exit 1
+        printf 'X-Vault-Token: %s\n' "$$VT" | curl -sf -H @- "$$VAULT/v1/identity/oidc/token/artifact-writer" \
+          | jq -er '"Authorization: Bearer " + .data.token' > "$$AUTH" || exit 1
         echo "Uploading $$ZIP to $$REPO/$$PATH_IN_REPO (existence probe returned $$code)"
         curl -f -X PUT \
           "$$HOST/api/v2/remotes/$$REPO/files/$$PATH_IN_REPO" \
-          -H "Content-Type: application/zip" \
+          -H "Content-Type: application/zip" -H @"$$AUTH" \
           --data-binary @"$$ZIP"
     depends_on: [package]
     backend_options:
