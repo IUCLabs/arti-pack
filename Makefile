@@ -1,4 +1,4 @@
-.PHONY: test lint fmt fmt-check pre-commit package verify-package patch minor major _tag
+.PHONY: test lint fmt fmt-check pre-commit package verify-package patch minor major
 
 VERSION ?= $(shell git describe --tags --always)
 # Archive names drop the leading "v", the way tag source archives do.
@@ -31,10 +31,9 @@ package:
 	git archive --format=zip --prefix=arti-pack-$(BARE_VERSION)/ -o $(ARCHIVE) HEAD
 	@echo $(ARCHIVE)
 
-# Published uploads are immutable, so a malformed archive cannot be replaced at
-# its version path. Assert the shape before anything ships.
+# Mirrors the tag source archive consumers install from; assert its shape.
 RUNTIME_PATHS  = lua/ plugin/ doc/ README.md
-EXCLUDED_PATHS = tests/ .woodpecker/ Makefile .editorconfig .gitattributes \
+EXCLUDED_PATHS = tests/ .github/ .woodpecker/ Makefile .editorconfig .gitattributes \
                  .gitignore .luacheckrc .pre-commit-config.yaml .stylua.toml
 
 verify-package:
@@ -60,25 +59,20 @@ verify-package:
 	[ $$fail -eq 0 ] || exit 1; \
 	echo "verify-package: $(ARCHIVE) ok, root $$roots"
 
-# Bump helpers — read the latest semver tag and create the next one.
-# If no tag exists yet, start from v0.0.0.
-_LATEST = $(shell git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$$' | head -1)
-_BASE   = $(if $(_LATEST),$(_LATEST),v0.0.0)
-_MAJ    = $(shell echo $(_BASE) | sed 's/^v//' | cut -d. -f1)
-_MIN    = $(shell echo $(_BASE) | sed 's/^v//' | cut -d. -f2)
-_PAT    = $(shell echo $(_BASE) | sed 's/^v//' | cut -d. -f3)
+DEFAULT_BRANCH ?= main
 
-patch:
-	@NEW=v$(_MAJ).$(_MIN).$(shell expr $(_PAT) + 1); \
-	git tag -a $$NEW -m "Release $$NEW" && echo "Tagged $$NEW" && $(MAKE) _tag TAG=$$NEW
-
-minor:
-	@NEW=v$(_MAJ).$(shell expr $(_MIN) + 1).0; \
-	git tag -a $$NEW -m "Release $$NEW" && echo "Tagged $$NEW" && $(MAKE) _tag TAG=$$NEW
-
-major:
-	@NEW=v$(shell expr $(_MAJ) + 1).0.0; \
-	git tag -a $$NEW -m "Release $$NEW" && echo "Tagged $$NEW" && $(MAKE) _tag TAG=$$NEW
-
-_tag:
-	git push origin $(TAG)
+# Publish the release with generated notes, then push the tag; no workflow
+# fills the release, so it is not drafted.
+patch minor major:
+	@git fetch --quiet --tags origin $(DEFAULT_BRANCH)
+	@test "$$(git branch --show-current)" = "$(DEFAULT_BRANCH)" || { echo "ERROR: not on $(DEFAULT_BRANCH)"; exit 1; }
+	@test -z "$$(git status --porcelain)" || { echo "ERROR: working tree not clean"; exit 1; }
+	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/$(DEFAULT_BRANCH))" || { echo "ERROR: HEAD is not origin/$(DEFAULT_BRANCH)"; exit 1; }
+	@LATEST=$$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$$' | head -1); \
+	NEW=$$(echo "$${LATEST:-v0.0.0}" | sed 's/^v//' | awk -F. -v b=$@ '{ \
+		if (b == "major") print "v" ($$1+1) ".0.0"; \
+		else if (b == "minor") print "v" $$1 "." ($$2+1) ".0"; \
+		else print "v" $$1 "." $$2 "." ($$3+1) }'); \
+	SHA=$$(git rev-parse HEAD); \
+	gh release create "$$NEW" --target "$$SHA" --generate-notes --title "$$NEW" || exit 1; \
+	git push origin "$$SHA:refs/tags/$$NEW" || { gh release delete "$$NEW" --yes; exit 1; }

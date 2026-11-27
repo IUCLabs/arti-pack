@@ -1,6 +1,7 @@
-# Kept out of the release archive: it ships to a package path, not a checkout.
+# Kept out of the tag source archive that consumers install.
 .editorconfig export-ignore
 .gitattributes export-ignore
+.github export-ignore
 .gitignore export-ignore
 .luacheckrc export-ignore
 .pre-commit-config.yaml export-ignore

@@ -22,27 +22,26 @@ disk.
 
 ## Install
 
-Each tag is published as a source zip under the same tag-archive path shape
-arti-pack expects, so it installs the same way as everything it manages —
-mirror it into your own artifact repository and fetch it from there:
+Releases are published on
+[GitHub](https://github.com/IUCLabs/arti-pack/releases). Each tag's source
+archive has the shape arti-pack expects, so it installs the same way as
+everything it manages — fetch it directly, or through your artifact
+repository's GitHub remote:
 
 ```sh
 curl -fsSL -o /tmp/arti-pack.zip \
-  https://artifacts.example.com/artifactory/nvim-plugins/IUCLabs/arti-pack/archive/refs/tags/v0.1.0.zip
+  https://github.com/IUCLabs/arti-pack/archive/refs/tags/v0.1.0.zip
 mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site/pack/arti-pack/start"
 unzip -q /tmp/arti-pack.zip -d /tmp/arti-pack
 mv /tmp/arti-pack/arti-pack-0.1.0 \
   "${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site/pack/arti-pack/start/arti-pack"
 ```
 
-Once installed it can carry itself, since `url` bypasses the registry:
+Once installed it can carry itself; with a registry that proxies GitHub the
+spec needs nothing more:
 
 ```lua
-{
-  'IUCLabs/arti-pack',
-  tag = 'v0.1.0',
-  url = 'https://artifacts.example.com/artifactory/nvim-plugins/IUCLabs/arti-pack/archive/refs/tags/v0.1.0.zip',
-}
+{ 'IUCLabs/arti-pack', tag = 'v0.1.0' }
 ```
 
 ## Usage
