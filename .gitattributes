@@ -6,6 +6,5 @@
 .luacheckrc export-ignore
 .pre-commit-config.yaml export-ignore
 .stylua.toml export-ignore
-.woodpecker export-ignore
 Makefile export-ignore
 tests export-ignore

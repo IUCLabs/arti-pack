@@ -33,7 +33,7 @@ package:
 
 # Mirrors the tag source archive consumers install from; assert its shape.
 RUNTIME_PATHS  = lua/ plugin/ doc/ README.md
-EXCLUDED_PATHS = tests/ .github/ .woodpecker/ Makefile .editorconfig .gitattributes \
+EXCLUDED_PATHS = tests/ .github/ Makefile .editorconfig .gitattributes \
                  .gitignore .luacheckrc .pre-commit-config.yaml .stylua.toml
 
 verify-package:
